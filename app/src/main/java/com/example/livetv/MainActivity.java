@@ -65,6 +65,9 @@ public class MainActivity extends Activity {
     /** 播放画面是否正显示在最前面（给背景服务判断用） */
     static volatile boolean visible = false;
 
+    /** 使用者用返回键主动退出了（暂停自动拉回） */
+    static volatile boolean userExited = false;
+
     private int backTaps = 0;
     private long firstBackTap = 0;
 
@@ -123,6 +126,7 @@ public class MainActivity extends Activity {
     protected void onResume() {
         super.onResume();
         visible = true;
+        userExited = false;
         hideSystemBars();
         web.onResume();
         handler.postDelayed(new Runnable() {
@@ -435,10 +439,10 @@ public class MainActivity extends Activity {
                 if (e.getAction() == KeyEvent.ACTION_UP) changeMag(-0.1f, 0f);
                 return true;
             case KeyEvent.KEYCODE_DPAD_LEFT:
-                if (e.getAction() == KeyEvent.ACTION_UP) changeMag(0f, -0.005f);
+                if (e.getAction() == KeyEvent.ACTION_UP) changeMag(0f, 0.005f);   // 字往左移
                 return true;
             case KeyEvent.KEYCODE_DPAD_RIGHT:
-                if (e.getAction() == KeyEvent.ACTION_UP) changeMag(0f, 0.005f);
+                if (e.getAction() == KeyEvent.ACTION_UP) changeMag(0f, -0.005f);  // 字往右移
                 return true;
             case KeyEvent.KEYCODE_DPAD_CENTER:
             case KeyEvent.KEYCODE_ENTER:
@@ -477,20 +481,37 @@ public class MainActivity extends Activity {
         loadPlayer();
     }
 
-    /** 隐藏出口：4 秒内连按返回键 5 次，打开「选择主页」，可改回电视原本的主页 */
+    /** 返回键连按两次（2 秒内）：退出，回到电视原本的主页 */
     private void onBackTap() {
         long now = SystemClock.elapsedRealtime();
-        if (now - firstBackTap > 4000) {
+        if (now - firstBackTap < 2000) {
+            firstBackTap = 0;
+            exitToTvHome();
+        } else {
             firstBackTap = now;
-            backTaps = 0;
+            Toast.makeText(this, "再按一次返回键，回到电视主页", Toast.LENGTH_SHORT).show();
         }
-        backTaps++;
-        if (backTaps >= 5) {
-            backTaps = 0;
-            openHomeSettings();   // 可改回电视原本的主页
-        } else if (backTaps >= 3) {
-            Toast.makeText(this, "再按 " + (5 - backTaps) + " 次返回键，可更换主页", Toast.LENGTH_SHORT).show();
+    }
+
+    /** 退出到电视原本的主页，并暂停「自动拉回」，直到下次开机或待机唤醒 */
+    private void exitToTvHome() {
+        userExited = true;
+        Intent h = new Intent(Intent.ACTION_MAIN);
+        h.addCategory(Intent.CATEGORY_HOME);
+        java.util.List<android.content.pm.ResolveInfo> list = getPackageManager()
+                .queryIntentActivities(h, android.content.pm.PackageManager.MATCH_DEFAULT_ONLY);
+        for (android.content.pm.ResolveInfo r : list) {
+            if (!getPackageName().equals(r.activityInfo.packageName)) {
+                h.setClassName(r.activityInfo.packageName, r.activityInfo.name);
+                break;
+            }
         }
+        h.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        try {
+            startActivity(h);
+        } catch (Exception ignored) {
+        }
+        finish();
     }
 
     // ---------- 工具 ----------

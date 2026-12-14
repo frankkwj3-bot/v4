@@ -5,11 +5,11 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <style>
   html, body { margin: 0; padding: 0; width: 100%; height: 100%; background: #000; overflow: hidden; }
-  /* 右边：原本的直播画面（大小不变） */
+  /* 主画面：永远全屏，大小不变（左边被放大镜盖住的只是原本的小字幕） */
   #main { position: fixed; top: 0; bottom: 0; right: 0; left: 0; }
   #yt { width: 100%; height: 100%; border: 0; }
   /* 左边：放大镜，只显示最左边那一行繁体中文字幕 */
-  #mag { position: fixed; left: 0; top: 0; height: 100%; width: 0; overflow: hidden; background: #000; display: none; }
+  #mag { position: fixed; left: 0; top: 0; height: 100%; width: 0; overflow: hidden; background: #000; display: none; z-index: 10; }
   #yt2 { position: absolute; left: 0; top: 0; border: 0;
          -webkit-transform-origin: 0 0; transform-origin: 0 0; }
 </style>
@@ -34,12 +34,12 @@
   function layout(s, x0) {
     var mag = document.getElementById('mag');
     var main = document.getElementById('main');
-    if (!MAG_ON) { mag.style.display = 'none'; main.style.left = '0px'; return; }
+    main.style.left = '0px';
+    if (!MAG_ON) { mag.style.display = 'none'; return; }
     var W = window.innerWidth, H = window.innerHeight;
     var pw = Math.round(COL_W * s * W);
     mag.style.display = 'block';
     mag.style.width = pw + 'px';
-    main.style.left = pw + 'px';
     var f = document.getElementById('yt2');
     if (f) {
       f.style.width = W + 'px';
@@ -90,23 +90,37 @@
     }
   }
 
-  // 让左边放大镜的字幕跟右边主画面同步：每 4 秒比对一次时间，差太多就跳到同一个位置
+  // 让左边放大镜的字幕跟主画面同步。
+  // 直播的「目前时间」在两个播放器里起点不同，所以改比「离直播最新画面落后几秒」，
+  // 把左边调成跟主画面落后一样多。
   var lastSeek = 0;
+  function lagOf(p) { return p.getDuration() - p.getCurrentTime(); }
   function syncMag() {
     try {
-      if (!MAG_ON || !player || !player2 || !player.getCurrentTime || !player2.getCurrentTime) return;
+      if (!MAG_ON || !player || !player2 || !player.getDuration || !player2.getDuration) return;
       if (player.getPlayerState() !== 1) return;
-      var t1 = player.getCurrentTime(), t2 = player2.getCurrentTime();
-      var d = t1 - t2;
+      var d1 = player.getDuration(), d2 = player2.getDuration();
+      if (!(d1 > 0) || !(d2 > 0)) return;
+      var diff = lagOf(player2) - lagOf(player);   // 正数 = 左边比较慢
       var now = Date.now();
-      if (Math.abs(d) > 0.6 && now - lastSeek > 8000) {
+      if (Math.abs(diff) > 0.8 && now - lastSeek > 10000) {
         lastSeek = now;
-        player2.seekTo(t1 + 0.3, true);
+        player2.seekTo(d2 - lagOf(player) + 0.3, true);
         player2.playVideo();
       }
     } catch (e) {}
   }
-  setInterval(syncMag, 4000);
+  setInterval(syncMag, 3000);
+
+  // 开始播放约 10 秒后，两边一起跳到直播最新画面，起点先对齐
+  setTimeout(function () {
+    try {
+      if (MAG_ON && player && player2) {
+        player.seekTo(player.getDuration(), true);
+        player2.seekTo(player2.getDuration(), true);
+      }
+    } catch (e) {}
+  }, 10000);
 
   setTimeout(function () { if (typeof YT === 'undefined') report('error', 'noapi'); }, 20000);
 </script>

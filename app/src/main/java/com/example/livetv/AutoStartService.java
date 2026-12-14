@@ -45,7 +45,8 @@ public class AutoStartService extends AccessibilityService {
         if (e == null || e.getPackageName() == null) return;
         // 开机后 3 分钟内，电视主页一出现就切回播放画面
         if (SystemClock.elapsedRealtime() - connectedAt > 180000) return;
-        if (homePackages.contains(e.getPackageName().toString()) && !MainActivity.visible) {
+        if (homePackages.contains(e.getPackageName().toString()) && !MainActivity.visible
+                && !MainActivity.userExited) {
             KeepAliveService.launch(this);
         }
     }

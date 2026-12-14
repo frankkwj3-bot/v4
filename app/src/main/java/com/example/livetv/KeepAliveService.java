@@ -25,6 +25,7 @@ public class KeepAliveService extends Service {
     private final BroadcastReceiver screenOn = new BroadcastReceiver() {
         @Override
         public void onReceive(Context context, Intent intent) {
+            MainActivity.userExited = false;   // 待机唤醒：恢复自动播放
             guard(60000);   // 屏幕亮起后 1 分钟内，确保播放画面在最前面
         }
     };
@@ -42,7 +43,7 @@ public class KeepAliveService extends Service {
     private final Runnable guardTask = new Runnable() {
         @Override
         public void run() {
-            if (!MainActivity.visible) launch(KeepAliveService.this);
+            if (!MainActivity.visible && !MainActivity.userExited) launch(KeepAliveService.this);
             if (android.os.SystemClock.elapsedRealtime() < guardUntil) {
                 handler.postDelayed(this, 5000);
             }
