@@ -10,8 +10,7 @@
   #yt { width: 100%; height: 100%; border: 0; }
   /* 左边：放大镜，只显示最左边那一行繁体中文字幕 */
   #mag { position: fixed; left: 0; top: 0; height: 100%; width: 0; overflow: hidden; background: #000; display: none; z-index: 10; }
-  #yt2 { position: absolute; left: 0; top: 0; border: 0;
-         -webkit-transform-origin: 0 0; transform-origin: 0 0; }
+  #yt2 { position: absolute; left: 0; top: 0; border: 0; }
 </style>
 </head>
 <body>
@@ -28,6 +27,15 @@
 
   function report(fn, v) { try { Android[fn](String(v)); } catch (e) {} }
 
+  // 显示目前两个播放器的解析度（遥控器数字 5）
+  function qualityInfo() {
+    var a = 'Main: ', b = '';
+    try { a += player.getPlaybackQuality(); } catch (e) { a += '?'; }
+    if (MAG_ON) { b = '   Mag: '; try { b += player2.getPlaybackQuality(); } catch (e) { b += '?'; } }
+    return a + b + '   (' + window.innerWidth + 'x' + window.innerHeight + ' x' + window.devicePixelRatio + ')';
+  }
+  function askHD(p) { try { p.setPlaybackQuality('hd1080'); } catch (e) {} }
+
   // s = 放大倍数，x0 = 字幕在画面中的左边位置，w = 框的宽度（都是画面宽度的比例）
   // y0 = 往上裁掉多少（越小，字越往下）
   function layout(s, x0, w, y0) {
@@ -41,9 +49,11 @@
     mag.style.width = pw + 'px';
     var f = document.getElementById('yt2');
     if (f) {
-      f.style.width = W + 'px';
-      f.style.height = H + 'px';
-      var t = 'translate(' + Math.round(-x0 * s * W) + 'px,' + Math.round(-y0 * s * H) + 'px) scale(' + s + ')';
+      // 直接把播放器做成放大后的真实大小（不用画面缩放），
+      // YouTube 会因此选择更高的解析度，字比较清楚
+      f.style.width = Math.round(W * s) + 'px';
+      f.style.height = Math.round(H * s) + 'px';
+      var t = 'translate(' + Math.round(-x0 * s * W) + 'px,' + Math.round(-y0 * s * H) + 'px)';
       f.style.webkitTransform = t;
       f.style.transform = t;
     }
@@ -68,7 +78,7 @@
   function onYouTubeIframeAPIReady() {
     player = new YT.Player('yt', {
       events: {
-        onReady: function () { player.playVideo(); setTimeout(kick, 5000); },
+        onReady: function () { askHD(player); player.playVideo(); setTimeout(kick, 5000); },
         onStateChange: function (e) {
           playing = (e.data === 1);
           report('state', e.data);
@@ -80,7 +90,7 @@
     if (MAG_ON) {
       player2 = new YT.Player('yt2', {
         events: {
-          onReady: function () { player2.mute(); player2.playVideo(); },
+          onReady: function () { askHD(player2); player2.mute(); player2.playVideo(); },
           onStateChange: function (e) {
             if (e.data === 0 || e.data === 2 || e.data === 5) setTimeout(function () { player2.playVideo(); }, 2000);
           }

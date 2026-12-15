@@ -463,6 +463,18 @@ public class MainActivity extends Activity {
             case KeyEvent.KEYCODE_3:
                 if (e.getAction() == KeyEvent.ACTION_UP) changeMagWidth(0.002f);
                 return true;
+            // 数字 5：显示目前解析度
+            case KeyEvent.KEYCODE_5:
+                if (e.getAction() == KeyEvent.ACTION_UP && !fallback) {
+                    web.evaluateJavascript("qualityInfo()", new ValueCallback<String>() {
+                        @Override
+                        public void onReceiveValue(String v) {
+                            if (v != null && v.length() > 1) v = v.substring(1, v.length() - 1);
+                            Toast.makeText(MainActivity.this, v, Toast.LENGTH_LONG).show();
+                        }
+                    });
+                }
+                return true;
             // 数字 2 / 8：放大框里的字往上 / 往下移
             case KeyEvent.KEYCODE_2:
                 if (e.getAction() == KeyEvent.ACTION_UP) changeMagY(0.01f);
