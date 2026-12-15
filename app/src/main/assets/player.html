@@ -23,6 +23,7 @@
 
 <script>
   var MAG_ON = __MAG_ON__;
+  var TRIAL = __TRIAL__;   // true = 在备用影片后面静音试播直播
   var player = null, player2 = null, playing = false;
 
   function report(fn, v) { try { Android[fn](String(v)); } catch (e) {} }
@@ -67,7 +68,7 @@
 
   function kick() {
     // 若有声自动播放被挡，先静音播放再打开声音
-    if (!playing && player) {
+    if (!playing && player && !TRIAL) {
       try {
         player.mute(); player.playVideo();
         setTimeout(function () { try { player.unMute(); player.setVolume(100); } catch (e) {} }, 1500);
@@ -78,7 +79,12 @@
   function onYouTubeIframeAPIReady() {
     player = new YT.Player('yt', {
       events: {
-        onReady: function () { askHD(player); player.playVideo(); setTimeout(kick, 5000); },
+        onReady: function () {
+          askHD(player);
+          if (TRIAL) player.mute();
+          player.playVideo();
+          setTimeout(kick, 5000);
+        },
         onStateChange: function (e) {
           playing = (e.data === 1);
           report('state', e.data);
@@ -137,10 +143,16 @@
   setTimeout(hardSync, 10000);
   setInterval(hardSync, 10 * 60 * 1000);
 
-  // 每 20 秒回报一次「正在播放」，避免看门狗误以为卡住而一直重新载入
+  // 每 5 秒回报一次「正在播放」：没回报太久，就表示讯号断了（会切备用影片）
   setInterval(function () {
     try { if (player && player.getPlayerState() === 1) report('state', 1); } catch (e) {}
-  }, 20000);
+  }, 5000);
+
+  // 试播成功、要正式切回直播时：打开声音
+  function goLive() {
+    TRIAL = false;
+    try { player.unMute(); player.setVolume(100); } catch (e) {}
+  }
 
   setTimeout(function () { if (typeof YT === 'undefined') report('error', 'noapi'); }, 45000);
 </script>

@@ -62,3 +62,15 @@ App 每次打开时，画面下方会显示：
 为了开机自动播放时不跳出这个询问，建议用电脑执行一次：
 
     adb shell appops set com.example.livetv PROJECT_MEDIA allow
+
+## 备用影片（V-11 起）
+
+直播讯号太弱、停住超过 25 秒时，会自动改播 U 盘里的影片，循环播放（不显示大字幕框）。
+每 3 分钟会在背后静音试播直播，恢复了就自动切回直播。
+
+影片放法：在 U 盘**最外层**建立一个叫 **LiveTV** 的文件夹，把 mp4 影片放进去，U 盘一直插在电视上。
+有好几个影片时，依档名顺序轮流播放。
+
+第一次打开 App 时会问「是否允许存取文件」，请按「允许」。也可以用电脑执行：
+
+    adb shell pm grant com.example.livetv android.permission.READ_EXTERNAL_STORAGE

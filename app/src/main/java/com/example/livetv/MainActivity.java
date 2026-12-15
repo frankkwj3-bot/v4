@@ -69,6 +69,17 @@ public class MainActivity extends Activity {
     private boolean mirrorMode;          // true = 截图放大（同步），false = 双播放器
     private boolean mirrorDenied = false; // 这次没被允许截图，就暂时改用双播放器
     private boolean requestingCapture = false;
+
+    // ---------- 备用影片：直播讯号太弱时改播 U 盘影片 ----------
+    static final long STALL_TO_BACKUP_MS = 25000;     // 直播停住超过 25 秒就切备用影片
+    static final long RETRY_LIVE_EVERY_MS = 180000;   // 每 3 分钟试一次直播
+    static final long TRIAL_TIMEOUT_MS = 60000;       // 试播 60 秒还不行就继续备用影片
+    private BackupPlayer backup;
+    private boolean inBackup = false;
+    private boolean trialLive = false;                // 正在背景偷偷试播直播（静音）
+    private boolean warnedNoBackup = false;
+    private boolean requestingPerm = false;
+    private boolean askedPerm = false;
     private boolean magOn;
 
     private boolean askedHome = false;
@@ -98,6 +109,7 @@ public class MainActivity extends Activity {
         root.addView(web, new FrameLayout.LayoutParams(-1, -1));
         setContentView(root);
         mirror = new ScreenMirror(this, root);
+        backup = new BackupPlayer(this, root);
 
         KeepAliveService.start(this);
         magScale = getPreferences(MODE_PRIVATE).getFloat("ms3", DEFAULT_MAG_SCALE);
@@ -136,6 +148,8 @@ public class MainActivity extends Activity {
         startMirrorIfNeeded();
         handler.removeCallbacks(watchdog);
         handler.postDelayed(watchdog, CHECK_EVERY_MS);
+        handler.removeCallbacks(stallCheck);
+        handler.postDelayed(stallCheck, 5000);
     }
 
     @Override
@@ -223,7 +237,7 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onPause() {
-        if (!requestingCapture) visible = false;   // 截图授权窗口出现时，不算离开
+        if (!requestingCapture && !requestingPerm) visible = false;   // 授权窗口出现时，不算离开
         super.onPause();
     }
 
@@ -231,7 +245,12 @@ public class MainActivity extends Activity {
     protected void onStop() {
         // 离开画面（例如进入设置）时停止播放，回来时重新载入
         handler.removeCallbacksAndMessages(null);
-        if (!requestingCapture) {
+        if (inBackup) {
+            backup.stop();
+            inBackup = false;
+            trialLive = false;
+        }
+        if (!requestingCapture && !requestingPerm) {
             mirror.stop();
             mirror.hide(web);
         }
@@ -285,7 +304,8 @@ public class MainActivity extends Activity {
             @Override
             @SuppressWarnings("deprecation")
             public void onReceivedError(WebView view, int errorCode, String description, String failingUrl) {
-                // 网络断线：10 秒后重试
+                if (inBackup) return;   // 备用影片播放中，等下一次试播
+                // 网络断线：10 秒后重试（停住太久会自动切备用影片）
                 scheduleReload(10000);
             }
 
@@ -350,7 +370,8 @@ public class MainActivity extends Activity {
                 .replace("__MAG_SCALE__", String.valueOf(magScale))
                 .replace("__MAG_X__", String.valueOf(magX))
                 .replace("__MAG_W__", String.valueOf(magW))
-                .replace("__MAG_Y__", String.valueOf(magY));
+                .replace("__MAG_Y__", String.valueOf(magY))
+                .replace("__TRIAL__", trialLive ? "true" : "false");
         web.loadDataWithBaseURL(ORIGIN + "/", html, "text/html", "utf-8", null);
     }
 
@@ -395,6 +416,10 @@ public class MainActivity extends Activity {
     private final Runnable watchdog = new Runnable() {
         @Override
         public void run() {
+            if (inBackup) {
+                handler.postDelayed(this, CHECK_EVERY_MS);
+                return;
+            }
             if (!fallback) {
                 if (SystemClock.elapsedRealtime() - lastPlaying > STALL_LIMIT_MS) {
                     embedFails++;
@@ -407,7 +432,10 @@ public class MainActivity extends Activity {
                     public void onReceiveValue(String v) {
                         if ("\"1\"".equals(v)) {
                             fallbackStalls = 0;
-                        } else if (++fallbackStalls >= 4) {
+                            lastPlaying = SystemClock.elapsedRealtime();
+                        } else if (++fallbackStalls >= 2 && enterBackup()) {
+                            fallbackStalls = 0;
+                        } else if (fallbackStalls >= 4) {
                             loadFallback();
                         }
                     }
@@ -427,6 +455,7 @@ public class MainActivity extends Activity {
                     if ("1".equals(s)) {                 // 正在播放
                         lastPlaying = SystemClock.elapsedRealtime();
                         embedFails = 0;
+                        if (inBackup && trialLive) exitBackup();   // 直播恢复了
                     } else if ("0".equals(s)) {          // 直播结束
                         scheduleReload(30000);
                     }
@@ -439,6 +468,7 @@ public class MainActivity extends Activity {
             handler.post(new Runnable() {
                 @Override
                 public void run() {
+                    if (inBackup) return;   // 试播失败，继续备用影片
                     // 不允许嵌入 / 播放器载入失败 → 改用 YouTube 手机网页
                     embedFails = 2;
                     loadFallback();
@@ -593,7 +623,7 @@ public class MainActivity extends Activity {
 
     /** 依目前设定重新排版放大框 */
     private void refreshMag() {
-        if (!magOn) return;
+        if (!magOn || inBackup) return;
         if (useMirror()) {
             if (mirror.isRunning()) mirror.layout(web, magScale, magX, magW, magY);
         } else if (!fallback) {
@@ -604,6 +634,7 @@ public class MainActivity extends Activity {
     private void startMirrorIfNeeded() {
         if (!magOn || !useMirror()) {
             mirror.hide(web);
+            askStorageOnce();
             return;
         }
         if (mirror.isRunning()) {
@@ -626,6 +657,7 @@ public class MainActivity extends Activity {
         super.onActivityResult(requestCode, resultCode, data);
         if (requestCode != REQ_CAPTURE) return;
         requestingCapture = false;
+        askStorageOnce();
         if (resultCode == RESULT_OK && data != null && mirror.start(resultCode, data)) {
             refreshMag();
         } else {
@@ -633,6 +665,96 @@ public class MainActivity extends Activity {
             Toast.makeText(this, "没有允许截取画面，暂时改用双播放器放大", Toast.LENGTH_LONG).show();
             loadPlayer();
         }
+    }
+
+    // ---------- 备用影片 ----------
+
+    /** 每 5 秒检查：直播停住太久就切到备用影片 */
+    private final Runnable stallCheck = new Runnable() {
+        @Override
+        public void run() {
+            if (!inBackup && !fallback
+                    && SystemClock.elapsedRealtime() - lastPlaying > STALL_TO_BACKUP_MS) {
+                enterBackup();
+            }
+            handler.postDelayed(this, 5000);
+        }
+    };
+
+    /** 切到备用影片；找不到影片就回传 false */
+    private boolean enterBackup() {
+        if (inBackup) return true;
+        if (backup.refresh() == 0) {
+            if (!warnedNoBackup) {
+                warnedNoBackup = true;
+                Toast.makeText(this, "直播停住了，但 U 盘里找不到「LiveTV」文件夹的备用影片", Toast.LENGTH_LONG).show();
+            }
+            return false;
+        }
+        inBackup = true;
+        trialLive = false;
+        handler.removeCallbacks(reloadTask);
+        web.loadUrl("about:blank");
+        mirror.hide(web);           // 备用影片不需要大字幕框
+        backup.start();
+        Toast.makeText(this, "直播讯号不稳，改播备用影片", Toast.LENGTH_LONG).show();
+        handler.removeCallbacks(tryLive);
+        handler.postDelayed(tryLive, RETRY_LIVE_EVERY_MS);
+        return true;
+    }
+
+    /** 在备用影片后面偷偷（静音）试播直播 */
+    private final Runnable tryLive = new Runnable() {
+        @Override
+        public void run() {
+            if (!inBackup) return;
+            trialLive = true;
+            embedFails = 0;
+            fallback = false;
+            loadPlayer();
+            handler.removeCallbacks(trialTimeout);
+            handler.postDelayed(trialTimeout, TRIAL_TIMEOUT_MS);
+        }
+    };
+
+    private final Runnable trialTimeout = new Runnable() {
+        @Override
+        public void run() {
+            if (!inBackup || !trialLive) return;
+            trialLive = false;
+            web.loadUrl("about:blank");
+            handler.postDelayed(tryLive, RETRY_LIVE_EVERY_MS);
+        }
+    };
+
+    /** 直播恢复：关掉备用影片，打开声音，恢复大字幕 */
+    private void exitBackup() {
+        inBackup = false;
+        trialLive = false;
+        handler.removeCallbacks(tryLive);
+        handler.removeCallbacks(trialTimeout);
+        backup.stop();
+        web.evaluateJavascript("goLive()", null);
+        lastPlaying = SystemClock.elapsedRealtime();
+        Toast.makeText(this, "直播恢复了", Toast.LENGTH_SHORT).show();
+        startMirrorIfNeeded();
+        refreshMag();
+    }
+
+    /** 第一次使用时，要读 U 盘影片的权限（只问一次） */
+    private void askStorageOnce() {
+        if (askedPerm || android.os.Build.VERSION.SDK_INT < 23) return;
+        askedPerm = true;
+        if (checkSelfPermission(android.Manifest.permission.READ_EXTERNAL_STORAGE)
+                == android.content.pm.PackageManager.PERMISSION_GRANTED) return;
+        requestingPerm = true;
+        requestPermissions(new String[]{android.Manifest.permission.READ_EXTERNAL_STORAGE}, 88);
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int code, String[] perms, int[] results) {
+        super.onRequestPermissionsResult(code, perms, results);
+        requestingPerm = false;
     }
 
     /** 返回键连按两次（2 秒内）：退出，回到电视原本的主页 */
