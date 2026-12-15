@@ -37,6 +37,8 @@ public class MainActivity extends Activity {
     /** 左边「放大镜」：只把最左边那行繁体中文字幕放大，直播画面本身大小不变。
      *  遥控器：上/下 = 字幕大小，左/右 = 对准字幕位置，确定 = 开/关放大镜。会自动记住。 */
     static final float DEFAULT_MAG_SCALE = 1.8f;   // 放大倍数
+    static final float DEFAULT_MAG_W = 0.032f;
+    static final float DEFAULT_MAG_Y = 0.04f;      // 往上裁掉多少（越小，字越往下）     // 框的宽度：只框住繁体那一行
     static final float DEFAULT_MAG_X = 0.05f;      // 繁体字幕在画面左边的位置（画面宽度的比例）
     // =================================================
 
@@ -58,6 +60,8 @@ public class MainActivity extends Activity {
 
     private float magScale;
     private float magX;
+    private float magW;
+    private float magY;
     private boolean magOn;
 
     private boolean askedHome = false;
@@ -90,6 +94,8 @@ public class MainActivity extends Activity {
         KeepAliveService.start(this);
         magScale = getPreferences(MODE_PRIVATE).getFloat("magScale2", DEFAULT_MAG_SCALE);
         magX = getPreferences(MODE_PRIVATE).getFloat("magX2", DEFAULT_MAG_X);
+        magW = getPreferences(MODE_PRIVATE).getFloat("magW", DEFAULT_MAG_W);
+        magY = getPreferences(MODE_PRIVATE).getFloat("magY", DEFAULT_MAG_Y);
         magOn = getPreferences(MODE_PRIVATE).getBoolean("magOn2", false);
         setupWebView();
         showWebViewVersion();
@@ -327,7 +333,9 @@ public class MainActivity extends Activity {
                 .replace("__ORIGIN__", ORIGIN)
                 .replace("__MAG_ON__", magOn ? "true" : "false")
                 .replace("__MAG_SCALE__", String.valueOf(magScale))
-                .replace("__MAG_X__", String.valueOf(magX));
+                .replace("__MAG_X__", String.valueOf(magX))
+                .replace("__MAG_W__", String.valueOf(magW))
+                .replace("__MAG_Y__", String.valueOf(magY));
         web.loadDataWithBaseURL(ORIGIN + "/", html, "text/html", "utf-8", null);
     }
 
@@ -444,6 +452,24 @@ public class MainActivity extends Activity {
             case KeyEvent.KEYCODE_DPAD_RIGHT:
                 if (e.getAction() == KeyEvent.ACTION_UP) changeMag(0f, -0.005f);  // 字往右移
                 return true;
+            // 换台键（或数字 1 / 3）：框变窄 / 变宽
+            case KeyEvent.KEYCODE_CHANNEL_DOWN:
+            case KeyEvent.KEYCODE_PAGE_DOWN:
+            case KeyEvent.KEYCODE_1:
+                if (e.getAction() == KeyEvent.ACTION_UP) changeMagWidth(-0.002f);
+                return true;
+            case KeyEvent.KEYCODE_CHANNEL_UP:
+            case KeyEvent.KEYCODE_PAGE_UP:
+            case KeyEvent.KEYCODE_3:
+                if (e.getAction() == KeyEvent.ACTION_UP) changeMagWidth(0.002f);
+                return true;
+            // 数字 2 / 8：放大框里的字往上 / 往下移
+            case KeyEvent.KEYCODE_2:
+                if (e.getAction() == KeyEvent.ACTION_UP) changeMagY(0.01f);
+                return true;
+            case KeyEvent.KEYCODE_8:
+                if (e.getAction() == KeyEvent.ACTION_UP) changeMagY(-0.01f);
+                return true;
             case KeyEvent.KEYCODE_DPAD_CENTER:
             case KeyEvent.KEYCODE_ENTER:
                 if (e.getAction() == KeyEvent.ACTION_UP) toggleMag();
@@ -468,9 +494,31 @@ public class MainActivity extends Activity {
         if (magX > 0.3f) magX = 0.3f;
         getPreferences(MODE_PRIVATE).edit()
                 .putFloat("magScale2", magScale).putFloat("magX2", magX).apply();
-        if (!fallback) web.evaluateJavascript("layout(" + magScale + "," + magX + ")", null);
+        if (!fallback) web.evaluateJavascript("layout(" + magScale + "," + magX + "," + magW + "," + magY + ")", null);
         Toast.makeText(this, "字幕放大 " + magScale + " 倍　位置 " + Math.round(magX * 1000) / 10f + "%",
                 Toast.LENGTH_SHORT).show();
+    }
+
+    /** 调整放大框的宽度 */
+    private void changeMagWidth(float d) {
+        if (!magOn) return;
+        magW = Math.round((magW + d) * 1000f) / 1000f;
+        if (magW < 0.01f) magW = 0.01f;
+        if (magW > 0.15f) magW = 0.15f;
+        getPreferences(MODE_PRIVATE).edit().putFloat("magW", magW).apply();
+        if (!fallback) web.evaluateJavascript("layout(" + magScale + "," + magX + "," + magW + "," + magY + ")", null);
+        Toast.makeText(this, "框宽度 " + Math.round(magW * 1000) / 10f + "%", Toast.LENGTH_SHORT).show();
+    }
+
+    /** 调整放大框里的字上下位置 */
+    private void changeMagY(float d) {
+        if (!magOn) return;
+        magY = Math.round((magY + d) * 100f) / 100f;
+        if (magY < 0f) magY = 0f;
+        if (magY > 0.4f) magY = 0.4f;
+        getPreferences(MODE_PRIVATE).edit().putFloat("magY", magY).apply();
+        if (!fallback) web.evaluateJavascript("layout(" + magScale + "," + magX + "," + magW + "," + magY + ")", null);
+        Toast.makeText(this, "上下位置 " + Math.round(magY * 100) + "%", Toast.LENGTH_SHORT).show();
     }
 
     /** 确定键：开 / 关左边的字幕放大镜 */

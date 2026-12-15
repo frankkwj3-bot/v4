@@ -24,27 +24,26 @@
 
 <script>
   var MAG_ON = __MAG_ON__;
-  var COL_W = 0.065;   // 繁体字幕那一行大约占画面宽度的比例
-  var Y0 = 0.10;       // 往上移一点，避免字幕下端被切到
   var player = null, player2 = null, playing = false;
 
   function report(fn, v) { try { Android[fn](String(v)); } catch (e) {} }
 
-  // s = 放大倍数，x0 = 字幕在画面中的左边位置（0～1）
-  function layout(s, x0) {
+  // s = 放大倍数，x0 = 字幕在画面中的左边位置，w = 框的宽度（都是画面宽度的比例）
+  // y0 = 往上裁掉多少（越小，字越往下）
+  function layout(s, x0, w, y0) {
     var mag = document.getElementById('mag');
     var main = document.getElementById('main');
     main.style.left = '0px';
     if (!MAG_ON) { mag.style.display = 'none'; return; }
     var W = window.innerWidth, H = window.innerHeight;
-    var pw = Math.round(COL_W * s * W);
+    var pw = Math.round(w * s * W);
     mag.style.display = 'block';
     mag.style.width = pw + 'px';
     var f = document.getElementById('yt2');
     if (f) {
       f.style.width = W + 'px';
       f.style.height = H + 'px';
-      var t = 'translate(' + Math.round(-x0 * s * W) + 'px,' + Math.round(-Y0 * s * H) + 'px) scale(' + s + ')';
+      var t = 'translate(' + Math.round(-x0 * s * W) + 'px,' + Math.round(-y0 * s * H) + 'px) scale(' + s + ')';
       f.style.webkitTransform = t;
       f.style.transform = t;
     }
@@ -54,7 +53,7 @@
     document.getElementById('mag').innerHTML =
       '<iframe id="yt2" src="https://www.youtube.com/embed/ZzWBpGwKoaI?enablejsapi=1&autoplay=1&mute=1&controls=0&rel=0&fs=0&disablekb=1&iv_load_policy=3&playsinline=1&origin=__ORIGIN__" allow="autoplay; encrypted-media"></iframe>';
   }
-  layout(__MAG_SCALE__, __MAG_X__);
+  layout(__MAG_SCALE__, __MAG_X__, __MAG_W__, __MAG_Y__);
 
   function kick() {
     // 若有声自动播放被挡，先静音播放再打开声音
