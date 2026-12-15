@@ -82,6 +82,7 @@
         onStateChange: function (e) {
           playing = (e.data === 1);
           report('state', e.data);
+          if (e.data === 1) setTimeout(syncMag, 2000);   // 主画面缓冲完，马上对齐一次
           if (e.data === 2 || e.data === 5) setTimeout(function () { player.playVideo(); }, 2000); // 被暂停就继续播
         },
         onError: function (e) { report('error', e.data); }
@@ -121,15 +122,20 @@
   }
   setInterval(syncMag, 3000);
 
-  // 开始播放约 10 秒后，两边一起跳到直播最新画面，起点先对齐
-  setTimeout(function () {
+  // 两边一起跳到直播最新画面，重新对齐（开始播放 10 秒后一次，之后每 10 分钟一次）
+  function hardSync() {
     try {
       if (MAG_ON && player && player2) {
         player.seekTo(player.getDuration(), true);
         player2.seekTo(player2.getDuration(), true);
+        player.playVideo();
+        player2.playVideo();
+        lastSeek = Date.now();
       }
     } catch (e) {}
-  }, 10000);
+  }
+  setTimeout(hardSync, 10000);
+  setInterval(hardSync, 10 * 60 * 1000);
 
   setTimeout(function () { if (typeof YT === 'undefined') report('error', 'noapi'); }, 20000);
 </script>

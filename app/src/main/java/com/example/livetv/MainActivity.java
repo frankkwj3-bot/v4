@@ -62,6 +62,13 @@ public class MainActivity extends Activity {
     private float magX;
     private float magW;
     private float magY;
+
+    // ---------- 截图放大镜（参考 V10.exe） ----------
+    static final int REQ_CAPTURE = 77;
+    private ScreenMirror mirror;
+    private boolean mirrorMode;          // true = 截图放大（同步），false = 双播放器
+    private boolean mirrorDenied = false; // 这次没被允许截图，就暂时改用双播放器
+    private boolean requestingCapture = false;
     private boolean magOn;
 
     private boolean askedHome = false;
@@ -90,12 +97,14 @@ public class MainActivity extends Activity {
         web.setFocusable(false);   // 遥控器方向键不会点到网页上的东西
         root.addView(web, new FrameLayout.LayoutParams(-1, -1));
         setContentView(root);
+        mirror = new ScreenMirror(this, root);
 
         KeepAliveService.start(this);
         magScale = getPreferences(MODE_PRIVATE).getFloat("magScale2", DEFAULT_MAG_SCALE);
         magX = getPreferences(MODE_PRIVATE).getFloat("magX2", DEFAULT_MAG_X);
         magW = getPreferences(MODE_PRIVATE).getFloat("magW", DEFAULT_MAG_W);
         magY = getPreferences(MODE_PRIVATE).getFloat("magY", DEFAULT_MAG_Y);
+        mirrorMode = getPreferences(MODE_PRIVATE).getBoolean("mirror", true);
         magOn = getPreferences(MODE_PRIVATE).getBoolean("magOn2", false);
         setupWebView();
         showWebViewVersion();
@@ -124,6 +133,7 @@ public class MainActivity extends Activity {
     protected void onStart() {
         super.onStart();
         loadPlayer();
+        startMirrorIfNeeded();
         handler.removeCallbacks(watchdog);
         handler.postDelayed(watchdog, CHECK_EVERY_MS);
     }
@@ -213,7 +223,7 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onPause() {
-        visible = false;
+        if (!requestingCapture) visible = false;   // 截图授权窗口出现时，不算离开
         super.onPause();
     }
 
@@ -221,6 +231,10 @@ public class MainActivity extends Activity {
     protected void onStop() {
         // 离开画面（例如进入设置）时停止播放，回来时重新载入
         handler.removeCallbacksAndMessages(null);
+        if (!requestingCapture) {
+            mirror.stop();
+            mirror.hide(web);
+        }
         web.loadUrl("about:blank");
         super.onStop();
     }
@@ -228,6 +242,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onDestroy() {
         handler.removeCallbacksAndMessages(null);
+        if (mirror != null) mirror.stop();
         if (web != null) {
             root.removeView(web);
             web.destroy();
@@ -331,7 +346,7 @@ public class MainActivity extends Activity {
         String html = readAsset("player.html")
                 .replace("__CHANNEL__", CHANNEL_ID)
                 .replace("__ORIGIN__", ORIGIN)
-                .replace("__MAG_ON__", magOn ? "true" : "false")
+                .replace("__MAG_ON__", (magOn && !useMirror()) ? "true" : "false")
                 .replace("__MAG_SCALE__", String.valueOf(magScale))
                 .replace("__MAG_X__", String.valueOf(magX))
                 .replace("__MAG_W__", String.valueOf(magW))
@@ -463,6 +478,17 @@ public class MainActivity extends Activity {
             case KeyEvent.KEYCODE_3:
                 if (e.getAction() == KeyEvent.ACTION_UP) changeMagWidth(0.002f);
                 return true;
+            // 数字 9：切换放大方式
+            case KeyEvent.KEYCODE_9:
+                if (e.getAction() == KeyEvent.ACTION_UP) toggleMirrorMode();
+                return true;
+            // 数字 0：马上重新对齐左右两边
+            case KeyEvent.KEYCODE_0:
+                if (e.getAction() == KeyEvent.ACTION_UP && !fallback && magOn && !useMirror()) {
+                    web.evaluateJavascript("hardSync()", null);
+                    Toast.makeText(this, "重新对齐字幕", Toast.LENGTH_SHORT).show();
+                }
+                return true;
             // 数字 5：显示目前解析度
             case KeyEvent.KEYCODE_5:
                 if (e.getAction() == KeyEvent.ACTION_UP && !fallback) {
@@ -506,7 +532,7 @@ public class MainActivity extends Activity {
         if (magX > 0.3f) magX = 0.3f;
         getPreferences(MODE_PRIVATE).edit()
                 .putFloat("magScale2", magScale).putFloat("magX2", magX).apply();
-        if (!fallback) web.evaluateJavascript("layout(" + magScale + "," + magX + "," + magW + "," + magY + ")", null);
+        refreshMag();
         Toast.makeText(this, "字幕放大 " + magScale + " 倍　位置 " + Math.round(magX * 1000) / 10f + "%",
                 Toast.LENGTH_SHORT).show();
     }
@@ -518,7 +544,7 @@ public class MainActivity extends Activity {
         if (magW < 0.01f) magW = 0.01f;
         if (magW > 0.15f) magW = 0.15f;
         getPreferences(MODE_PRIVATE).edit().putFloat("magW", magW).apply();
-        if (!fallback) web.evaluateJavascript("layout(" + magScale + "," + magX + "," + magW + "," + magY + ")", null);
+        refreshMag();
         Toast.makeText(this, "框宽度 " + Math.round(magW * 1000) / 10f + "%", Toast.LENGTH_SHORT).show();
     }
 
@@ -529,7 +555,7 @@ public class MainActivity extends Activity {
         if (magY < 0f) magY = 0f;
         if (magY > 0.4f) magY = 0.4f;
         getPreferences(MODE_PRIVATE).edit().putFloat("magY", magY).apply();
-        if (!fallback) web.evaluateJavascript("layout(" + magScale + "," + magX + "," + magW + "," + magY + ")", null);
+        refreshMag();
         Toast.makeText(this, "上下位置 " + Math.round(magY * 100) + "%", Toast.LENGTH_SHORT).show();
     }
 
@@ -538,7 +564,72 @@ public class MainActivity extends Activity {
         magOn = !magOn;
         getPreferences(MODE_PRIVATE).edit().putBoolean("magOn2", magOn).apply();
         Toast.makeText(this, magOn ? "字幕放大：开" : "字幕放大：关", Toast.LENGTH_SHORT).show();
+        if (!magOn) {
+            mirror.stop();
+            mirror.hide(web);
+        }
         loadPlayer();
+        startMirrorIfNeeded();
+    }
+
+    /** 数字 9：切换「截图放大（同步）」/「双播放器」 */
+    private void toggleMirrorMode() {
+        mirrorMode = !mirrorMode;
+        mirrorDenied = false;
+        getPreferences(MODE_PRIVATE).edit().putBoolean("mirror", mirrorMode).apply();
+        Toast.makeText(this, mirrorMode ? "放大方式：截图放大（同步）" : "放大方式：双播放器", Toast.LENGTH_SHORT).show();
+        mirror.stop();
+        mirror.hide(web);
+        loadPlayer();
+        startMirrorIfNeeded();
+    }
+
+    private boolean useMirror() {
+        return mirrorMode && !mirrorDenied;
+    }
+
+    /** 依目前设定重新排版放大框 */
+    private void refreshMag() {
+        if (!magOn) return;
+        if (useMirror()) {
+            if (mirror.isRunning()) mirror.layout(web, magScale, magX, magW, magY);
+        } else if (!fallback) {
+            web.evaluateJavascript("layout(" + magScale + "," + magX + "," + magW + "," + magY + ")", null);
+        }
+    }
+
+    private void startMirrorIfNeeded() {
+        if (!magOn || !useMirror()) {
+            mirror.hide(web);
+            return;
+        }
+        if (mirror.isRunning()) {
+            refreshMag();
+            return;
+        }
+        if (requestingCapture) return;   // 已经在等授权了
+        try {
+            requestingCapture = true;
+            startActivityForResult(mirror.captureIntent(), REQ_CAPTURE);
+        } catch (Exception e) {
+            requestingCapture = false;
+            mirrorDenied = true;
+            loadPlayer();
+        }
+    }
+
+    @Override
+    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode != REQ_CAPTURE) return;
+        requestingCapture = false;
+        if (resultCode == RESULT_OK && data != null && mirror.start(resultCode, data)) {
+            refreshMag();
+        } else {
+            mirrorDenied = true;
+            Toast.makeText(this, "没有允许截取画面，暂时改用双播放器放大", Toast.LENGTH_LONG).show();
+            loadPlayer();
+        }
     }
 
     /** 返回键连按两次（2 秒内）：退出，回到电视原本的主页 */
