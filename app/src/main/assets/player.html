@@ -137,7 +137,12 @@
   setTimeout(hardSync, 10000);
   setInterval(hardSync, 10 * 60 * 1000);
 
-  setTimeout(function () { if (typeof YT === 'undefined') report('error', 'noapi'); }, 20000);
+  // 每 20 秒回报一次「正在播放」，避免看门狗误以为卡住而一直重新载入
+  setInterval(function () {
+    try { if (player && player.getPlayerState() === 1) report('state', 1); } catch (e) {}
+  }, 20000);
+
+  setTimeout(function () { if (typeof YT === 'undefined') report('error', 'noapi'); }, 45000);
 </script>
 <script src="https://www.youtube.com/iframe_api"></script>
 </body>

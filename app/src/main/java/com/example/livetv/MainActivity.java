@@ -37,7 +37,7 @@ public class MainActivity extends Activity {
     /** 左边「放大镜」：只把最左边那行繁体中文字幕放大，直播画面本身大小不变。
      *  遥控器：上/下 = 字幕大小，左/右 = 对准字幕位置，确定 = 开/关放大镜。会自动记住。 */
     static final float DEFAULT_MAG_SCALE = 1.8f;   // 放大倍数
-    static final float DEFAULT_MAG_W = 0.04f;      // 框的宽度：只框住繁体那一行
+    static final float DEFAULT_MAG_W = 0.034f;     // 框的宽度：只框住繁体那一行
     static final float DEFAULT_MAG_Y = 0.04f;      // 往上裁掉多少（越小，字越往下）
     static final float DEFAULT_MAG_X = 0.08f;      // 繁体字幕在画面左边的位置（画面宽度的比例）
     // =================================================
@@ -378,6 +378,7 @@ public class MainActivity extends Activity {
     static final String CHECK_JS =
             "(function(){var v=document.querySelector('video');"
             + "if(!v)return '0';"
+            + "v.muted=false;v.volume=1;"
             + "if(v.paused){try{v.play();}catch(e){}return '0';}"
             + "return '1';})()";
 
@@ -386,7 +387,9 @@ public class MainActivity extends Activity {
                 + "if(!s){s=document.createElement('style');s.id='livetv-style';document.head.appendChild(s);}"
                 + "s.textContent='video{position:fixed!important;top:0!important;left:0!important;"
                 + "width:100vw!important;height:100vh!important;z-index:2147483647!important;"
-                + "background:#000!important;object-fit:contain!important}';})()";
+                + "background:#000!important;object-fit:contain!important}"
+                + "ytm-mobile-topbar-renderer,header,.mobile-topbar-header{display:none!important}';"
+                + "var v=document.querySelector('video');if(v){v.muted=false;v.volume=1;}})()";
     }
 
     private final Runnable watchdog = new Runnable() {
