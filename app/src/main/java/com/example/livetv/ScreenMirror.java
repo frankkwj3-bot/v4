@@ -19,8 +19,8 @@ import android.widget.FrameLayout;
  * 参考 V10.exe 的做法：截取电视画面上「繁体字幕那一块」，放大显示在左边。
  * 只播一路直播，所以字幕跟画面永远同步，也比较省网络和内存。
  *
- * 版面：左边是放大框，右边是直播画面（往右让出放大框的宽度），
- * 这样放大框不会盖到被截取的地方，不会出现「镜中镜」。
+ * 版面：直播画面保持全屏，放大框盖在最左边的空白处（跟 V10.exe 一样），
+ * 只要放大框的宽度不超过字幕的位置，就不会出现「镜中镜」。
  */
 public class ScreenMirror implements TextureView.SurfaceTextureListener {
 
@@ -107,18 +107,18 @@ public class ScreenMirror implements TextureView.SurfaceTextureListener {
      * （都是「影片宽 / 高」的比例，跟双播放器模式的设定共用）
      */
     void layout(View web, float s, float x0, float w, float y0) {
-        int pw = Math.max(1, Math.round(w * s * W / (1f + w * s)));
+        int pw = Math.max(1, Math.round(w * s * W));
         FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) view.getLayoutParams();
         lp.width = pw;
         view.setLayoutParams(lp);
         view.setVisibility(View.VISIBLE);
-        setLeftMargin(web, pw);
+        setLeftMargin(web, 0);   // 直播画面全屏，不缩小
 
-        // 直播画面在右边区域里，保持 16:9 置中
-        float vw = W - pw;
-        float vh = vw * 9f / 16f;
+        // 全屏直播画面，保持 16:9 置中
+        float vw = W;
+        float vh = Math.min(H, vw * 9f / 16f);
         float oy = (H - vh) / 2f;
-        float sx = pw + x0 * vw;
+        float sx = x0 * vw;
         float sy = oy + y0 * vh;
 
         Matrix m = new Matrix();

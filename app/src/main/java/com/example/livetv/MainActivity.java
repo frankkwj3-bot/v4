@@ -37,9 +37,9 @@ public class MainActivity extends Activity {
     /** 左边「放大镜」：只把最左边那行繁体中文字幕放大，直播画面本身大小不变。
      *  遥控器：上/下 = 字幕大小，左/右 = 对准字幕位置，确定 = 开/关放大镜。会自动记住。 */
     static final float DEFAULT_MAG_SCALE = 1.8f;   // 放大倍数
-    static final float DEFAULT_MAG_W = 0.032f;
-    static final float DEFAULT_MAG_Y = 0.04f;      // 往上裁掉多少（越小，字越往下）     // 框的宽度：只框住繁体那一行
-    static final float DEFAULT_MAG_X = 0.05f;      // 繁体字幕在画面左边的位置（画面宽度的比例）
+    static final float DEFAULT_MAG_W = 0.04f;      // 框的宽度：只框住繁体那一行
+    static final float DEFAULT_MAG_Y = 0.04f;      // 往上裁掉多少（越小，字越往下）
+    static final float DEFAULT_MAG_X = 0.08f;      // 繁体字幕在画面左边的位置（画面宽度的比例）
     // =================================================
 
     static final String ORIGIN = "https://livetv.local";
@@ -100,12 +100,12 @@ public class MainActivity extends Activity {
         mirror = new ScreenMirror(this, root);
 
         KeepAliveService.start(this);
-        magScale = getPreferences(MODE_PRIVATE).getFloat("magScale2", DEFAULT_MAG_SCALE);
-        magX = getPreferences(MODE_PRIVATE).getFloat("magX2", DEFAULT_MAG_X);
-        magW = getPreferences(MODE_PRIVATE).getFloat("magW", DEFAULT_MAG_W);
-        magY = getPreferences(MODE_PRIVATE).getFloat("magY", DEFAULT_MAG_Y);
+        magScale = getPreferences(MODE_PRIVATE).getFloat("ms3", DEFAULT_MAG_SCALE);
+        magX = getPreferences(MODE_PRIVATE).getFloat("mx3", DEFAULT_MAG_X);
+        magW = getPreferences(MODE_PRIVATE).getFloat("mw3", DEFAULT_MAG_W);
+        magY = getPreferences(MODE_PRIVATE).getFloat("my3", DEFAULT_MAG_Y);
         mirrorMode = getPreferences(MODE_PRIVATE).getBoolean("mirror", true);
-        magOn = getPreferences(MODE_PRIVATE).getBoolean("magOn2", false);
+        magOn = getPreferences(MODE_PRIVATE).getBoolean("magOn3", true);   // 预设：一开始就有大字幕
         setupWebView();
         showWebViewVersion();
         handler.postDelayed(new Runnable() {
@@ -531,7 +531,7 @@ public class MainActivity extends Activity {
         if (magX < 0f) magX = 0f;
         if (magX > 0.3f) magX = 0.3f;
         getPreferences(MODE_PRIVATE).edit()
-                .putFloat("magScale2", magScale).putFloat("magX2", magX).apply();
+                .putFloat("ms3", magScale).putFloat("mx3", magX).apply();
         refreshMag();
         Toast.makeText(this, "字幕放大 " + magScale + " 倍　位置 " + Math.round(magX * 1000) / 10f + "%",
                 Toast.LENGTH_SHORT).show();
@@ -543,7 +543,7 @@ public class MainActivity extends Activity {
         magW = Math.round((magW + d) * 1000f) / 1000f;
         if (magW < 0.01f) magW = 0.01f;
         if (magW > 0.15f) magW = 0.15f;
-        getPreferences(MODE_PRIVATE).edit().putFloat("magW", magW).apply();
+        getPreferences(MODE_PRIVATE).edit().putFloat("mw3", magW).apply();
         refreshMag();
         Toast.makeText(this, "框宽度 " + Math.round(magW * 1000) / 10f + "%", Toast.LENGTH_SHORT).show();
     }
@@ -554,7 +554,7 @@ public class MainActivity extends Activity {
         magY = Math.round((magY + d) * 100f) / 100f;
         if (magY < 0f) magY = 0f;
         if (magY > 0.4f) magY = 0.4f;
-        getPreferences(MODE_PRIVATE).edit().putFloat("magY", magY).apply();
+        getPreferences(MODE_PRIVATE).edit().putFloat("my3", magY).apply();
         refreshMag();
         Toast.makeText(this, "上下位置 " + Math.round(magY * 100) + "%", Toast.LENGTH_SHORT).show();
     }
@@ -562,7 +562,7 @@ public class MainActivity extends Activity {
     /** 确定键：开 / 关左边的字幕放大镜 */
     private void toggleMag() {
         magOn = !magOn;
-        getPreferences(MODE_PRIVATE).edit().putBoolean("magOn2", magOn).apply();
+        getPreferences(MODE_PRIVATE).edit().putBoolean("magOn3", magOn).apply();
         Toast.makeText(this, magOn ? "字幕放大：开" : "字幕放大：关", Toast.LENGTH_SHORT).show();
         if (!magOn) {
             mirror.stop();
