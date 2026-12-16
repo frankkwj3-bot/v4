@@ -17,7 +17,7 @@ import java.util.List;
 /**
  * 备用影片：直播讯号太弱或中断时，改播 U 盘（或电视里）的影片，循环播放。
  *
- * 影片放法：在 U 盘最外层建立一个叫「LiveTV」的文件夹，把 mp4 影片放进去。
+ * 影片放法：有「LiveTV」文件夹就播里面的影片；没有的话，就播 U 盘最外层的影片。
  * 有好几个影片的话，会依档名顺序轮流播放。
  */
 public class BackupPlayer {
@@ -74,6 +74,10 @@ public class BackupPlayer {
         }
         roots.add(Environment.getExternalStorageDirectory());
         for (File r : roots) addVideos(new File(r, FOLDER));
+        // 没有 LiveTV 文件夹的话，改用 U 盘（或电视）最外层的影片
+        if (files.isEmpty()) {
+            for (File r : roots) addVideos(r);
+        }
         // 2. App 自己的文件夹（不需要权限）：Android/data/com.example.livetv/files
         File[] appDirs = ctx.getExternalFilesDirs(null);
         if (appDirs != null) {

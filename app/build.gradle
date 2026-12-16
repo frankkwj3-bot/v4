@@ -10,8 +10,8 @@ android {
         applicationId 'com.example.livetv'
         minSdk 21
         targetSdk 34
-        versionCode 20
-        versionName 'V-12'
+        versionCode 21
+        versionName 'V-13'
     }
 
     // 固定签名：以后每次编译的 APK 都能直接覆盖安装
