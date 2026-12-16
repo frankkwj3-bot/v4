@@ -176,32 +176,36 @@ public class MainActivity extends Activity {
         return r != null && r.activityInfo != null && getPackageName().equals(r.activityInfo.packageName);
     }
 
-    /** 还没打开「开机自动播放」辅助功能的话，询问要不要打开 */
+    /** 开机自动播放还没设好的话，询问要不要设为开机主页 */
     private void askToBeHome() {
         if (askedHome || isFinishing() || isDefaultHome() || AutoStartService.isEnabled(this)) return;
         askedHome = true;
+        showHomeSetupDialog();
+    }
+
+    /** 设为开机主页的说明窗口（遥控器选单键也会叫出来） */
+    private void showHomeSetupDialog() {
+        if (isFinishing()) return;
+        if (isDefaultHome()) {
+            Toast.makeText(this, "已经是开机主页了，通电就会自动播放", Toast.LENGTH_LONG).show();
+            return;
+        }
         new android.app.AlertDialog.Builder(this)
-                .setTitle("开机自动播放")
-                .setMessage("要让电视一通电就直接播放，请打开辅助功能里的「无上师电视台 开机自动播放」。\n\n"
-                        + "按「去打开」后，在列表里找到它，把开关打开，按「确定」。")
-                .setPositiveButton("去打开", new android.content.DialogInterface.OnClickListener() {
+                .setTitle("设为开机主页")
+                .setMessage("要让电视一通电就直接播放，把「无上师电视台」设为主页。\n\n"
+                        + "按「去设定」后：\n"
+                        + "．如果跳出「选择主页」，选「无上师电视台」，有「一律」就选「一律」。\n"
+                        + "．如果进到设定画面，找「主页 / 桌面 / Home」，改成「无上师电视台」。\n\n"
+                        + "另一个方法：直接按遥控器的主页键（房子图案），若跳出「选择主页」，选「无上师电视台」和「一律」。\n\n"
+                        + "（随时可按遥控器选单键，或数字 7，再叫出这个窗口）")
+                .setPositiveButton("去设定", new android.content.DialogInterface.OnClickListener() {
                     @Override
                     public void onClick(android.content.DialogInterface d, int w) {
-                        openAccessibilitySettings();
+                        openHomeSettings();
                     }
                 })
                 .setNegativeButton("以后再说", null)
                 .show();
-    }
-
-    private void openAccessibilitySettings() {
-        try {
-            Intent i = new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS);
-            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-            startActivity(i);
-        } catch (Exception e) {
-            Toast.makeText(this, "这台电视打不开辅助功能设定", Toast.LENGTH_LONG).show();
-        }
     }
 
     /** 开启时显示开机自动播放的状态，方便排查 */
@@ -216,22 +220,30 @@ public class MainActivity extends Activity {
     }
 
     private void openHomeSettings() {
+        // 1. 系统的「主页 App」设定画面（大多数 Android 有）
         try {
-            startActivity(new Intent(Settings.ACTION_HOME_SETTINGS));
+            Intent i = new Intent(Settings.ACTION_HOME_SETTINGS);
+            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            startActivity(i);
             return;
         } catch (Exception ignored) {
         }
+        // 2. 直接叫出「选择主页」清单
         try {
-            // 没有主页设定画面的电视：直接叫出「选择主页」
             Intent h = new Intent(Intent.ACTION_MAIN);
             h.addCategory(Intent.CATEGORY_HOME);
-            startActivity(Intent.createChooser(h, "选择主页"));
+            Intent chooser = Intent.createChooser(h, "选择主页");
+            chooser.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            startActivity(chooser);
             return;
         } catch (Exception ignored) {
         }
+        // 3. 退而求其次：打开系统设定，让使用者自己找
         try {
             startActivity(new Intent(Settings.ACTION_SETTINGS));
-        } catch (Exception ignored) {
+            Toast.makeText(this, "请在设定里找「主页 / 桌面 / Home」，改成「无上师电视台」", Toast.LENGTH_LONG).show();
+        } catch (Exception e) {
+            Toast.makeText(this, "这台电视找不到主页设定，可能要用电脑设定", Toast.LENGTH_LONG).show();
         }
     }
 
@@ -544,6 +556,11 @@ public class MainActivity extends Activity {
             case KeyEvent.KEYCODE_DPAD_CENTER:
             case KeyEvent.KEYCODE_ENTER:
                 if (e.getAction() == KeyEvent.ACTION_UP) toggleMag();
+                return true;
+            // 选单键 或 数字 7：叫出「设为开机主页」
+            case KeyEvent.KEYCODE_MENU:
+            case KeyEvent.KEYCODE_7:
+                if (e.getAction() == KeyEvent.ACTION_UP) showHomeSetupDialog();
                 return true;
             case KeyEvent.KEYCODE_BACK:
             case KeyEvent.KEYCODE_ESCAPE:
