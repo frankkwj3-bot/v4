@@ -179,6 +179,10 @@ public class MainActivity extends Activity {
     /** 开机自动播放还没设好的话，询问要不要设为开机主页 */
     private void askToBeHome() {
         if (askedHome || isFinishing() || isDefaultHome() || AutoStartService.isEnabled(this)) return;
+        // 已经能开机自动播放（收过开机或 U 盘通知），或按过「不要再显示」，就不再自动跳出
+        android.content.SharedPreferences b = getSharedPreferences("boot", MODE_PRIVATE);
+        if (b.getLong("bootAt", 0) > 0 || b.getLong("mountAt", 0) > 0
+                || getPreferences(MODE_PRIVATE).getBoolean("noHomeAsk", false)) return;
         askedHome = true;
         showHomeSetupDialog();
     }
@@ -204,7 +208,13 @@ public class MainActivity extends Activity {
                         openHomeSettings();
                     }
                 })
-                .setNegativeButton("以后再说", null)
+                .setNegativeButton("不要再显示", new android.content.DialogInterface.OnClickListener() {
+                    @Override
+                    public void onClick(android.content.DialogInterface d, int w) {
+                        getPreferences(MODE_PRIVATE).edit().putBoolean("noHomeAsk", true).apply();
+                    }
+                })
+                .setNeutralButton("以后再说", null)
                 .show();
     }
 
