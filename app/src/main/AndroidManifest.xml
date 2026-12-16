@@ -67,6 +67,11 @@
                 <action android:name="com.htc.intent.action.QUICKBOOT_POWERON" />
                 <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
             </intent-filter>
+            <!-- 开机时系统挂载 U 盘的通知：很多电视挡开机通知，但这个通常不挡 -->
+            <intent-filter>
+                <action android:name="android.intent.action.MEDIA_MOUNTED" />
+                <data android:scheme="file" />
+            </intent-filter>
         </receiver>
     </application>
 </manifest>

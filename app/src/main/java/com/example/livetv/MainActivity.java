@@ -212,8 +212,9 @@ public class MainActivity extends Activity {
     private void showAutoStartStatus() {
         android.content.SharedPreferences p = getSharedPreferences("boot", MODE_PRIVATE);
         java.text.SimpleDateFormat f = new java.text.SimpleDateFormat("MM/dd HH:mm", java.util.Locale.US);
-        long boot = p.getLong("bootAt", 0), acc = p.getLong("accAt", 0);
+        long boot = p.getLong("bootAt", 0), acc = p.getLong("accAt", 0), mnt = p.getLong("mountAt", 0);
         String msg = "开机通知：" + (boot > 0 ? f.format(new java.util.Date(boot)) : "从未收到")
+                + "\nU盘通知：" + (mnt > 0 ? f.format(new java.util.Date(mnt)) : "从未收到")
                 + "\n辅助功能：" + (AutoStartService.isEnabled(this) ? "已打开" : "未打开")
                 + (acc > 0 ? "（上次 " + f.format(new java.util.Date(acc)) + "）" : "");
         Toast.makeText(this, msg, Toast.LENGTH_LONG).show();
