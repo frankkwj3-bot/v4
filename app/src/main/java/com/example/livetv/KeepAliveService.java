@@ -31,6 +31,7 @@ public class KeepAliveService extends Service {
     };
 
     private long guardUntil = 0;
+    private Heartbeat heartbeat;
 
     /** 在接下来一段时间内，每 5 秒检查一次：播放画面不在最前面就把它叫回来。
      *  因为有些电视开机后，系统主页会比我们晚出现，把播放画面盖住。 */
@@ -99,6 +100,9 @@ public class KeepAliveService extends Service {
         f.addAction(Intent.ACTION_SCREEN_ON);
         f.addAction(Intent.ACTION_USER_PRESENT);
         registerReceiver(screenOn, f);
+
+        heartbeat = new Heartbeat(this);   // V-16 心跳报告
+        heartbeat.start();
     }
 
     @Override
@@ -112,6 +116,7 @@ public class KeepAliveService extends Service {
     @Override
     public void onDestroy() {
         handler.removeCallbacksAndMessages(null);
+        if (heartbeat != null) heartbeat.stop();
         try {
             unregisterReceiver(screenOn);
         } catch (Exception ignored) {

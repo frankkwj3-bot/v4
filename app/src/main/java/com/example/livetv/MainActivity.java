@@ -86,6 +86,8 @@ public class MainActivity extends Activity {
 
     /** 播放画面是否正显示在最前面（给背景服务判断用） */
     static volatile boolean visible = false;
+    static volatile boolean nowBackup = false;      // 心跳报告用：是否在播备用影片
+    static volatile long lastPlayingAt = 0;         // 心跳报告用：最后一次回报正在播放的时间
 
     /** 使用者用返回键主动退出了（暂停自动拉回） */
     static volatile boolean userExited = false;
@@ -271,6 +273,7 @@ public class MainActivity extends Activity {
         if (inBackup) {
             backup.stop();
             inBackup = false;
+            nowBackup = false;
             trialLive = false;
         }
         if (!requestingCapture && !requestingPerm) {
@@ -456,6 +459,7 @@ public class MainActivity extends Activity {
                         if ("\"1\"".equals(v)) {
                             fallbackStalls = 0;
                             lastPlaying = SystemClock.elapsedRealtime();
+                        lastPlayingAt = lastPlaying;
                         } else if (++fallbackStalls >= 2 && enterBackup()) {
                             fallbackStalls = 0;
                         } else if (fallbackStalls >= 4) {
@@ -477,6 +481,7 @@ public class MainActivity extends Activity {
                 public void run() {
                     if ("1".equals(s)) {                 // 正在播放
                         lastPlaying = SystemClock.elapsedRealtime();
+                        lastPlayingAt = lastPlaying;
                         embedFails = 0;
                         if (inBackup && trialLive) exitBackup();   // 直播恢复了
                     } else if ("0".equals(s)) {          // 直播结束
@@ -547,12 +552,15 @@ public class MainActivity extends Activity {
                 return true;
             // 数字 5：显示目前解析度
             case KeyEvent.KEYCODE_5:
-                if (e.getAction() == KeyEvent.ACTION_UP && !fallback) {
+                if (e.getAction() == KeyEvent.ACTION_UP && fallback) {
+                    Toast.makeText(MainActivity.this, "心跳报告：" + Heartbeat.lastResult, Toast.LENGTH_LONG).show();
+                } else if (e.getAction() == KeyEvent.ACTION_UP) {
                     web.evaluateJavascript("qualityInfo()", new ValueCallback<String>() {
                         @Override
                         public void onReceiveValue(String v) {
                             if (v != null && v.length() > 1) v = v.substring(1, v.length() - 1);
-                            Toast.makeText(MainActivity.this, v, Toast.LENGTH_LONG).show();
+                            Toast.makeText(MainActivity.this, v + "\n心跳报告：" + Heartbeat.lastResult,
+                                    Toast.LENGTH_LONG).show();
                         }
                     });
                 }
@@ -720,6 +728,7 @@ public class MainActivity extends Activity {
             return false;
         }
         inBackup = true;
+        nowBackup = true;
         trialLive = false;
         handler.removeCallbacks(reloadTask);
         web.loadUrl("about:blank");
@@ -758,6 +767,7 @@ public class MainActivity extends Activity {
     /** 直播恢复：关掉备用影片，打开声音，恢复大字幕 */
     private void exitBackup() {
         inBackup = false;
+        nowBackup = false;
         trialLive = false;
         handler.removeCallbacks(tryLive);
         handler.removeCallbacks(trialTimeout);

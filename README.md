@@ -85,3 +85,17 @@ App 每次打开时，画面下方会显示：
 3. 之后电视一通电开机就会直接播放，不用再碰电脑。
 
 要改回原本的电视主页：按两次返回键退出，再按主页键重新选；或把 App 卸载。
+
+## V-16 心跳报告（远程知道电视有没有正常播放）
+
+1. 到 https://healthchecks.io 免费注册，按「Add Check」，每台电视建一个。
+   - Period（多久报告一次）设 5 分钟，Grace（宽限）设 10 分钟。
+   - 复制那个网址，例如 https://hc-ping.com/xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx
+2. 在 U 盘建 LiveTV 文件夹，里面放 check.txt，内容只写那一行网址。
+3. U 盘插电视。开机约 2 分钟后，App 显示「心跳报告已开启」。之后拔掉 U 盘也会继续报告。
+4. 在 Healthchecks.io 的 Integrations 设定通知（Email、Telegram 等）。
+
+状态：直播正常 → 绿色。播备用影片、直播卡住、退出到主页、电视待机 → 红色并马上通知。
+断电或断网 → 超过宽限时间没收到报告，也会通知。
+遥控器按 5：可看到最后一次报告的结果。
+停止报告：check.txt 改写成 off，插一次 U 盘。
