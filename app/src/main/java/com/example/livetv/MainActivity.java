@@ -23,6 +23,7 @@ import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.FrameLayout;
+import android.widget.TextView;
 import android.widget.Toast;
 
 import java.io.ByteArrayOutputStream;
@@ -124,7 +125,7 @@ public class MainActivity extends Activity {
         magX = getPreferences(MODE_PRIVATE).getFloat("mx3", DEFAULT_MAG_X);
         magW = getPreferences(MODE_PRIVATE).getFloat("mw3", DEFAULT_MAG_W);
         magY = getPreferences(MODE_PRIVATE).getFloat("my3", DEFAULT_MAG_Y);
-        mirrorMode = getPreferences(MODE_PRIVATE).getBoolean("mirror", true);
+        mirrorMode = true;   // V-18：取消双播放器（太耗资源），只用截图放大
         magOn = getPreferences(MODE_PRIVATE).getBoolean("magOn3", true);   // 预设：一开始就有大字幕
         setupWebView();
         showWebViewVersion();
@@ -399,7 +400,7 @@ public class MainActivity extends Activity {
         String html = readAsset("player.html")
                 .replace("__CHANNEL__", CHANNEL_ID)
                 .replace("__ORIGIN__", ORIGIN)
-                .replace("__MAG_ON__", (magOn && !useMirror()) ? "true" : "false")
+                .replace("__MAG_ON__", "false")   // 不再开第二个播放器
                 .replace("__MAG_SCALE__", String.valueOf(magScale))
                 .replace("__MAG_X__", String.valueOf(magX))
                 .replace("__MAG_W__", String.valueOf(magW))
@@ -517,6 +518,13 @@ public class MainActivity extends Activity {
     @Override
     public boolean dispatchKeyEvent(KeyEvent e) {
         int k = e.getKeyCode();
+        // 说明画面开着时：按任意键（音量除外）关掉说明
+        if (helpView != null && helpView.getVisibility() == View.VISIBLE
+                && k != KeyEvent.KEYCODE_VOLUME_UP && k != KeyEvent.KEYCODE_VOLUME_DOWN
+                && k != KeyEvent.KEYCODE_VOLUME_MUTE && k != KeyEvent.KEYCODE_POWER) {
+            if (e.getAction() == KeyEvent.ACTION_UP) hideHelp();
+            return true;
+        }
         switch (k) {
             case KeyEvent.KEYCODE_VOLUME_UP:
             case KeyEvent.KEYCODE_VOLUME_DOWN:
@@ -546,16 +554,13 @@ public class MainActivity extends Activity {
             case KeyEvent.KEYCODE_3:
                 if (e.getAction() == KeyEvent.ACTION_UP) changeMagWidth(0.002f);
                 return true;
-            // 数字 9：切换放大方式
+            // 数字 9：安装说明
             case KeyEvent.KEYCODE_9:
-                if (e.getAction() == KeyEvent.ACTION_UP) toggleMirrorMode();
+                if (e.getAction() == KeyEvent.ACTION_UP) showHelp(HELP_INSTALL);
                 return true;
-            // 数字 0：马上重新对齐左右两边
+            // 数字 0：遥控器操作说明
             case KeyEvent.KEYCODE_0:
-                if (e.getAction() == KeyEvent.ACTION_UP && !fallback && magOn && !useMirror()) {
-                    web.evaluateJavascript("hardSync()", null);
-                    Toast.makeText(this, "重新对齐字幕", Toast.LENGTH_SHORT).show();
-                }
+                if (e.getAction() == KeyEvent.ACTION_UP) showHelp(HELP_KEYS);
                 return true;
             // 数字 5：显示目前解析度
             case KeyEvent.KEYCODE_5:
@@ -604,6 +609,74 @@ public class MainActivity extends Activity {
         }
     }
 
+    // ---------- 画面上的说明（数字 0 / 9） ----------
+
+    static final int HELP_KEYS = 0;
+    static final int HELP_INSTALL = 1;
+    private TextView helpView;
+
+    static final String HELP_KEYS_TEXT =
+            "遥控器操作说明\n\n"
+            + "确定　　　　　　大字幕 开 / 关\n"
+            + "上 / 下　　　　　大字幕 放大 / 缩小\n"
+            + "左 / 右　　　　　大字幕里的字 往左 / 往右\n"
+            + "2 / 8　　　　　　大字幕里的字 往上 / 往下\n"
+            + "CH- / CH+（1 / 3）大字幕框 变窄 / 变宽\n"
+            + "4 / 6　　　　　　抗蓝光 减弱 / 增强\n"
+            + "5　　　　　　　　解析度与心跳报告状态\n"
+            + "7 或 选单键　　　设为开机主页\n"
+            + "9　　　　　　　　安装说明\n"
+            + "0　　　　　　　　本说明\n"
+            + "返回键连按两次　　退出到电视主页\n"
+            + "音量、电源　　　　照常使用\n\n"
+            + "（按任意键关闭）";
+
+    static final String HELP_INSTALL_TEXT =
+            "安装与设定说明\n\n"
+            + "1. 新版 APK 复制到 U 盘，用文件管理器点它安装。\n"
+            + "　 已装旧版：直接覆盖安装，不要先卸载。\n"
+            + "2. 第一次打开：截取画面询问 → 勾「不要再显示」→「立即开始」；\n"
+            + "　 存取文件询问 → 按「允许」。\n"
+            + "3. 电视管家 → 自启动管理：允许「无上师电视台」，开机就会自动播放。\n"
+            + "4. 备用影片：U 盘或电视内部建 LiveTV 文件夹，放 mp4，断网时自动播放。\n"
+            + "5. 心跳报告：check.txt（一行 hc-ping.com 网址）放 LiveTV 文件夹，\n"
+            + "　 或 Android/data/com.example.livetv/files。按 5 查看状态。\n"
+            + "6. 注意：不要按「系统复位」、工厂菜单的 SHIPPING INIT / BOARD INIT。\n\n"
+            + "完整说明请看「安装与操作说明」PDF。\n"
+            + "（按任意键关闭）";
+
+    private final Runnable autoHideHelp = new Runnable() {
+        @Override
+        public void run() {
+            hideHelp();
+        }
+    };
+
+    private void showHelp(int which) {
+        if (helpView == null) {
+            helpView = new TextView(this);
+            helpView.setTextColor(Color.WHITE);
+            helpView.setBackgroundColor(Color.argb(225, 10, 20, 40));
+            helpView.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 22);
+            helpView.setLineSpacing(0f, 1.2f);
+            int pad = Math.round(getResources().getDisplayMetrics().density * 32);
+            helpView.setPadding(pad, pad, pad, pad);
+            helpView.setGravity(android.view.Gravity.CENTER_VERTICAL);
+            helpView.setFocusable(false);
+            root.addView(helpView, new FrameLayout.LayoutParams(-1, -1));
+        }
+        helpView.setText(which == HELP_INSTALL ? HELP_INSTALL_TEXT : HELP_KEYS_TEXT);
+        helpView.setVisibility(View.VISIBLE);
+        helpView.bringToFront();
+        handler.removeCallbacks(autoHideHelp);
+        handler.postDelayed(autoHideHelp, 60000);   // 一分钟没按键自动关掉
+    }
+
+    private void hideHelp() {
+        handler.removeCallbacks(autoHideHelp);
+        if (helpView != null) helpView.setVisibility(View.GONE);
+    }
+
     // ---------- 抗蓝光 ----------
 
     static final int BLUE_MAX = 5;
@@ -627,6 +700,7 @@ public class MainActivity extends Activity {
     private void restack() {
         if (blueFilter != null) blueFilter.bringToFront();
         if (mirror != null) mirror.view().bringToFront();
+        if (helpView != null) helpView.bringToFront();
         root.requestLayout();
         root.invalidate();
     }
@@ -723,24 +797,13 @@ public class MainActivity extends Activity {
     /** 确定键：开 / 关左边的字幕放大镜 */
     private void toggleMag() {
         magOn = !magOn;
+        if (magOn) mirrorDenied = false;   // 重新打开时，再问一次截图权限
         getPreferences(MODE_PRIVATE).edit().putBoolean("magOn3", magOn).apply();
         Toast.makeText(this, magOn ? "字幕放大：开" : "字幕放大：关", Toast.LENGTH_SHORT).show();
         if (!magOn) {
             mirror.stop();
             mirror.hide(web);
         }
-        loadPlayer();
-        startMirrorIfNeeded();
-    }
-
-    /** 数字 9：切换「截图放大（同步）」/「双播放器」 */
-    private void toggleMirrorMode() {
-        mirrorMode = !mirrorMode;
-        mirrorDenied = false;
-        getPreferences(MODE_PRIVATE).edit().putBoolean("mirror", mirrorMode).apply();
-        Toast.makeText(this, mirrorMode ? "放大方式：截图放大（同步）" : "放大方式：双播放器", Toast.LENGTH_SHORT).show();
-        mirror.stop();
-        mirror.hide(web);
         loadPlayer();
         startMirrorIfNeeded();
     }
@@ -791,8 +854,9 @@ public class MainActivity extends Activity {
             refreshMag();
         } else {
             mirrorDenied = true;
-            Toast.makeText(this, "没有允许截取画面，暂时改用双播放器放大", Toast.LENGTH_LONG).show();
-            loadPlayer();
+            mirror.hide(web);
+            Toast.makeText(this, "没有允许截取画面，暂时不显示大字幕。\n按确定键两次可以再问一次。",
+                    Toast.LENGTH_LONG).show();
         }
     }
 
