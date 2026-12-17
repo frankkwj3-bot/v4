@@ -112,6 +112,12 @@ public class MainActivity extends Activity {
         setContentView(root);
         mirror = new ScreenMirror(this, root);
         backup = new BackupPlayer(this, root);
+        blueFilter = new View(this);
+        blueFilter.setClickable(false);
+        blueFilter.setFocusable(false);
+        root.addView(blueFilter, new FrameLayout.LayoutParams(-1, -1));
+        blueLevel = getPreferences(MODE_PRIVATE).getInt("blue", 0);
+        applyBlue();
 
         KeepAliveService.start(this);
         magScale = getPreferences(MODE_PRIVATE).getFloat("ms3", DEFAULT_MAG_SCALE);
@@ -352,6 +358,7 @@ public class MainActivity extends Activity {
             public void onShowCustomView(View view, CustomViewCallback callback) {
                 customView = view;
                 root.addView(view, new FrameLayout.LayoutParams(-1, -1));
+                restack();
             }
 
             @Override
@@ -576,6 +583,13 @@ public class MainActivity extends Activity {
             case KeyEvent.KEYCODE_ENTER:
                 if (e.getAction() == KeyEvent.ACTION_UP) toggleMag();
                 return true;
+            // 数字 4 / 6：抗蓝光减弱 / 增强
+            case KeyEvent.KEYCODE_4:
+                if (e.getAction() == KeyEvent.ACTION_UP) changeBlue(-1);
+                return true;
+            case KeyEvent.KEYCODE_6:
+                if (e.getAction() == KeyEvent.ACTION_UP) changeBlue(1);
+                return true;
             // 选单键 或 数字 7：叫出「设为开机主页」
             case KeyEvent.KEYCODE_MENU:
             case KeyEvent.KEYCODE_7:
@@ -590,6 +604,73 @@ public class MainActivity extends Activity {
         }
     }
 
+    // ---------- 抗蓝光 ----------
+
+    static final int BLUE_MAX = 5;
+    /** 每一级的琥珀色滤镜浓度（0 = 关闭） */
+    static final int[] BLUE_ALPHA = {0, 26, 46, 66, 88, 110};
+    private View blueFilter;
+    private int blueLevel = 0;
+
+    private void applyBlue() {
+        if (blueFilter == null) return;
+        if (blueLevel <= 0) {
+            blueFilter.setVisibility(View.GONE);
+        } else {
+            blueFilter.setBackgroundColor(Color.argb(BLUE_ALPHA[blueLevel], 255, 140, 0));
+            blueFilter.setVisibility(View.VISIBLE);
+        }
+        restack();
+    }
+
+    /** 叠放顺序：直播 / 备用影片 → 抗蓝光滤镜 → 大字幕框 */
+    private void restack() {
+        if (blueFilter != null) blueFilter.bringToFront();
+        if (mirror != null) mirror.view().bringToFront();
+        root.requestLayout();
+        root.invalidate();
+    }
+
+    private void changeBlue(int d) {
+        blueLevel = Math.max(0, Math.min(BLUE_MAX, blueLevel + d));
+        getPreferences(MODE_PRIVATE).edit().putInt("blue", blueLevel).apply();
+        applyBlue();
+        Toast.makeText(this, blueLevel == 0 ? "抗蓝光：关闭（按 6 打开）"
+                : "抗蓝光：" + blueLevel + " / " + BLUE_MAX + "（4 减弱，6 增强）", Toast.LENGTH_SHORT).show();
+    }
+
+    /**
+     * 截图放大模式：放大框在最左边，如果框的右边盖到原本的繁体字幕，
+     * 框会截到自己，字就会消失或重复。这里检查会不会盖到。
+     */
+    private boolean panelCoversSource(float s, float x, float w) {
+        if (!useMirror()) return false;
+        return w * s > x - 0.003f;
+    }
+
+    /** 旧设定若已经盖住原本的字幕（字会消失），自动缩小到刚好不盖到 */
+    private void autoFit() {
+        if (!panelCoversSource(magScale, magX, magW)) return;
+        float room = magX - 0.003f;
+        if (room < 0.01f) {   // 字幕位置太靠左，框再窄也放不下：把位置往右调
+            magX = 0.02f;
+            room = magX - 0.003f;
+        }
+        float s = (float) Math.floor(room / magW * 10f) / 10f;
+        if (s < 1.0f) {
+            s = 1.0f;
+            magW = Math.max(0.01f, (float) Math.floor(room * 1000f) / 1000f);
+        }
+        magScale = s;
+        getPreferences(MODE_PRIVATE).edit().putFloat("ms3", magScale)
+                .putFloat("mx3", magX).putFloat("mw3", magW).apply();
+    }
+
+    private void tooBigToast() {
+        Toast.makeText(this, "再调会盖住原本的字幕（字会消失），已到极限。\n要更大请先按 CH- 把框调窄",
+                Toast.LENGTH_LONG).show();
+    }
+
     /** 上下键调整字幕放大倍数（1.0～3.0），左右键微调对准位置 */
     private void changeMag(float dScale, float dX) {
         if (!magOn) return;
@@ -599,6 +680,12 @@ public class MainActivity extends Activity {
         magX = Math.round((magX + dX) * 1000f) / 1000f;
         if (magX < 0f) magX = 0f;
         if (magX > 0.3f) magX = 0.3f;
+        if (panelCoversSource(magScale, magX, magW) && (dScale > 0 || dX < 0)) {
+            magScale = Math.round((magScale - dScale) * 10f) / 10f;
+            magX = Math.round((magX - dX) * 1000f) / 1000f;
+            tooBigToast();
+            return;
+        }
         getPreferences(MODE_PRIVATE).edit()
                 .putFloat("ms3", magScale).putFloat("mx3", magX).apply();
         refreshMag();
@@ -612,6 +699,11 @@ public class MainActivity extends Activity {
         magW = Math.round((magW + d) * 1000f) / 1000f;
         if (magW < 0.01f) magW = 0.01f;
         if (magW > 0.15f) magW = 0.15f;
+        if (d > 0 && panelCoversSource(magScale, magX, magW)) {
+            magW = Math.round((magW - d) * 1000f) / 1000f;
+            tooBigToast();
+            return;
+        }
         getPreferences(MODE_PRIVATE).edit().putFloat("mw3", magW).apply();
         refreshMag();
         Toast.makeText(this, "框宽度 " + Math.round(magW * 1000) / 10f + "%", Toast.LENGTH_SHORT).show();
@@ -661,6 +753,7 @@ public class MainActivity extends Activity {
     private void refreshMag() {
         if (!magOn || inBackup) return;
         if (useMirror()) {
+            autoFit();
             if (mirror.isRunning()) mirror.layout(web, magScale, magX, magW, magY);
         } else if (!fallback) {
             web.evaluateJavascript("layout(" + magScale + "," + magX + "," + magW + "," + magY + ")", null);

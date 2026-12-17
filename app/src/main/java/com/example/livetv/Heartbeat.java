@@ -42,6 +42,7 @@ class Heartbeat {
     private final Context ctx;
     private final Handler main = new Handler(Looper.getMainLooper());
     private volatile boolean running = false;
+    private volatile boolean turnedOff = false;
     private Thread thread;
 
     Heartbeat(Context c) {
@@ -81,9 +82,16 @@ class Heartbeat {
     }
 
     private void beat() {
+        turnedOff = false;
         String url = findUrl();
         if (url == null) {
-            lastResult = "未设定";
+            if (turnedOff) {
+                lastResult = "已关闭（check.txt 写的是 off）";
+            } else if (!canReadStorage()) {
+                lastResult = "未设定（没有存储权限，请把 check.txt 放到 Android/data/com.example.livetv/files）";
+            } else {
+                lastResult = "未设定（找不到 check.txt，请确认档名不是 check.txt.txt）";
+            }
             return;
         }
         String[] st = status();
@@ -141,6 +149,7 @@ class Heartbeat {
         String found = readCheckFile();
         if (found != null) {
             if ("off".equalsIgnoreCase(found)) {
+                turnedOff = true;
                 if (saved != null) {
                     p.edit().remove("url").apply();
                     toast("心跳报告已关闭");
@@ -202,6 +211,12 @@ class Heartbeat {
         } catch (Exception ignored) {
         }
         return null;
+    }
+
+    private boolean canReadStorage() {
+        if (android.os.Build.VERSION.SDK_INT < 23) return true;
+        return ctx.checkSelfPermission(android.Manifest.permission.READ_EXTERNAL_STORAGE)
+                == android.content.pm.PackageManager.PERMISSION_GRANTED;
     }
 
     private String version() {

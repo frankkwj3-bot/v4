@@ -44,6 +44,11 @@ public class ScreenMirror implements TextureView.SurfaceTextureListener {
         root.addView(view, new FrameLayout.LayoutParams(1, FrameLayout.LayoutParams.MATCH_PARENT));
     }
 
+    /** 抗蓝光滤镜要放在放大框下面，免得框里的字被染两次色 */
+    View view() {
+        return view;
+    }
+
     Intent captureIntent() {
         MediaProjectionManager mpm = (MediaProjectionManager) act.getSystemService(Context.MEDIA_PROJECTION_SERVICE);
         return mpm.createScreenCaptureIntent();
@@ -126,6 +131,19 @@ public class ScreenMirror implements TextureView.SurfaceTextureListener {
         m.postTranslate(-sx * s, -sy * s);
         view.setTransform(m);
         view.invalidate();
+        // 保险：排版完成后再确认一次画布大小
+        view.post(new Runnable() {
+            @Override
+            public void run() {
+                SurfaceTexture st = view.getSurfaceTexture();
+                if (st != null) {
+                    try {
+                        st.setDefaultBufferSize(W, H);
+                    } catch (Exception ignored) {
+                    }
+                }
+            }
+        });
     }
 
     private static void setLeftMargin(View web, int px) {
@@ -143,6 +161,12 @@ public class ScreenMirror implements TextureView.SurfaceTextureListener {
 
     @Override
     public void onSurfaceTextureSizeChanged(SurfaceTexture st, int w, int h) {
+        // 框的宽度一改，TextureView 会把画布缩成框的大小，截到的整个画面就被挤扁、
+        // 对不到字幕（看起来像没有字）。这里把画布改回整个画面的大小。
+        try {
+            st.setDefaultBufferSize(W, H);
+        } catch (Exception ignored) {
+        }
     }
 
     @Override
