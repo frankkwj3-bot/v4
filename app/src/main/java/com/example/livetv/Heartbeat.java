@@ -108,9 +108,10 @@ class Heartbeat {
         PowerManager pm = (PowerManager) ctx.getSystemService(Context.POWER_SERVICE);
         boolean screenOn = pm == null || pm.isInteractive();
         if (!screenOn) return new String[]{"fail", "电视待机（屏幕关闭）"};
+        if (HdmiWatcher.active) return new String[]{"ok", "正在播放 HDMI 外接画面（" + HdmiWatcher.activeName + "）"};
         if (MainActivity.nowBackup) return new String[]{"fail", "直播中断，正在播放备用影片"};
         if (!MainActivity.visible) {
-            if (MainActivity.userExited) return new String[]{"fail", "已按返回键退出到电视主页"};
+            if (MainActivity.userExited) return new String[]{"fail", "已退出到电视主页（主页键或选单）"};
             return new String[]{"fail", "播放画面不在最前面"};
         }
         long since = SystemClock.elapsedRealtime() - MainActivity.lastPlayingAt;

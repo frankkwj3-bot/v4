@@ -166,6 +166,7 @@ public class MainActivity extends Activity {
         super.onResume();
         visible = true;
         userExited = false;
+        HdmiWatcher.active = false;   // 回到直播画面了
         hideSystemBars();
         web.onResume();
         handler.postDelayed(new Runnable() {
@@ -188,6 +189,7 @@ public class MainActivity extends Activity {
     /** 开机自动播放还没设好的话，询问要不要设为开机主页 */
     private void askToBeHome() {
         if (askedHome || isFinishing() || isDefaultHome() || AutoStartService.isEnabled(this)) return;
+        if (android.os.Build.VERSION.SDK_INT >= 29) return;   // Google TV 等新版 Android 不能设主页，不必问
         // 已经能开机自动播放（收过开机或 U 盘通知），或按过「不要再显示」，就不再自动跳出
         android.content.SharedPreferences b = getSharedPreferences("boot", MODE_PRIVATE);
         if (b.getLong("bootAt", 0) > 0 || b.getLong("mountAt", 0) > 0
@@ -210,7 +212,7 @@ public class MainActivity extends Activity {
                         + "．如果跳出「选择主页」，选「无上师电视台」，有「一律」就选「一律」。\n"
                         + "．如果进到设定画面，找「主页 / 桌面 / Home」，改成「无上师电视台」。\n\n"
                         + "另一个方法：直接按遥控器的主页键（房子图案），若跳出「选择主页」，选「无上师电视台」和「一律」。\n\n"
-                        + "（随时可按遥控器选单键，或数字 7，再叫出这个窗口）")
+                        + "（随时可长按确定进入功能选单，选「设为开机主页」再叫出这个窗口）")
                 .setPositiveButton("去设定", new android.content.DialogInterface.OnClickListener() {
                     @Override
                     public void onClick(android.content.DialogInterface d, int w) {
@@ -264,6 +266,17 @@ public class MainActivity extends Activity {
             Toast.makeText(this, "请在设定里找「主页 / 桌面 / Home」，改成「无上师电视台」", Toast.LENGTH_LONG).show();
         } catch (Exception e) {
             Toast.makeText(this, "这台电视找不到主页设定，可能要用电脑设定", Toast.LENGTH_LONG).show();
+        }
+    }
+
+    @Override
+    /** 用户按了遥控器的「主页」键（Sony 的 HOME）：回到电视主页，暂停自动拉回，直到下次开机或待机唤醒 */
+    @Override
+    protected void onUserLeaveHint() {
+        super.onUserLeaveHint();
+        if (!HdmiWatcher.active) {
+            userExited = true;
+            Toast.makeText(this, "已回到电视主页。要看直播：在主页打开「无上师电视台」，或关机再开", Toast.LENGTH_LONG).show();
         }
     }
 
@@ -405,7 +418,8 @@ public class MainActivity extends Activity {
                 .replace("__MAG_X__", String.valueOf(magX))
                 .replace("__MAG_W__", String.valueOf(magW))
                 .replace("__MAG_Y__", String.valueOf(magY))
-                .replace("__TRIAL__", trialLive ? "true" : "false");
+                .replace("__TRIAL__", trialLive ? "true" : "false")
+                .replace("__HQ__", hq1080() ? "true" : "false");
         web.loadDataWithBaseURL(ORIGIN + "/", html, "text/html", "utf-8", null);
     }
 
@@ -540,77 +554,284 @@ public class MainActivity extends Activity {
             if (e.getAction() == KeyEvent.ACTION_UP) hideHelp();
             return true;
         }
+        // 长按确定刚叫出选单：放开的那一下不要当成「选择」
+        if (okLongFired && (k == KeyEvent.KEYCODE_DPAD_CENTER || k == KeyEvent.KEYCODE_ENTER)) {
+            if (e.getAction() == KeyEvent.ACTION_UP) okLongFired = false;
+            return true;
+        }
+        if (adjustMode != 0 && handleAdjustKey(e)) return true;
+        if (menuView != null && menuView.getVisibility() == View.VISIBLE && handleMenuKey(e)) return true;
+        // V-24 防误触：平常只有「长按确定」（或选单键）能叫出功能选单，其他按键都不起作用
         switch (k) {
             case KeyEvent.KEYCODE_VOLUME_UP:
             case KeyEvent.KEYCODE_VOLUME_DOWN:
             case KeyEvent.KEYCODE_VOLUME_MUTE:
             case KeyEvent.KEYCODE_POWER:
                 return super.dispatchKeyEvent(e);   // 音量、电源照常
-            case KeyEvent.KEYCODE_DPAD_UP:
-                if (e.getAction() == KeyEvent.ACTION_UP) changeMag(0.1f, 0f);
-                return true;
-            case KeyEvent.KEYCODE_DPAD_DOWN:
-                if (e.getAction() == KeyEvent.ACTION_UP) changeMag(-0.1f, 0f);
-                return true;
-            case KeyEvent.KEYCODE_DPAD_LEFT:
-                if (e.getAction() == KeyEvent.ACTION_UP) changeMag(0f, 0.005f);   // 字往左移
-                return true;
-            case KeyEvent.KEYCODE_DPAD_RIGHT:
-                if (e.getAction() == KeyEvent.ACTION_UP) changeMag(0f, -0.005f);  // 字往右移
-                return true;
-            // 换台键（或数字 1 / 3）：框变窄 / 变宽
-            case KeyEvent.KEYCODE_CHANNEL_DOWN:
-            case KeyEvent.KEYCODE_PAGE_DOWN:
-            case KeyEvent.KEYCODE_1:
-                if (e.getAction() == KeyEvent.ACTION_UP) changeMagWidth(-0.002f);
-                return true;
-            case KeyEvent.KEYCODE_CHANNEL_UP:
-            case KeyEvent.KEYCODE_PAGE_UP:
-            case KeyEvent.KEYCODE_3:
-                if (e.getAction() == KeyEvent.ACTION_UP) changeMagWidth(0.002f);
-                return true;
-            // 数字 9：安装说明
-            case KeyEvent.KEYCODE_9:
-                if (e.getAction() == KeyEvent.ACTION_UP) showHelp(HELP_INSTALL);
-                return true;
-            // 数字 0：遥控器操作说明
-            case KeyEvent.KEYCODE_0:
-                if (e.getAction() == KeyEvent.ACTION_UP) showHelp(HELP_KEYS);
-                return true;
-            // 数字 5：显示目前解析度
-            case KeyEvent.KEYCODE_5:
-                if (e.getAction() == KeyEvent.ACTION_UP) toggleInfo();
-                return true;
-            // 数字 2 / 8：放大框里的字往上 / 往下移
-            case KeyEvent.KEYCODE_2:
-                if (e.getAction() == KeyEvent.ACTION_UP) changeMagY(0.01f);
-                return true;
-            case KeyEvent.KEYCODE_8:
-                if (e.getAction() == KeyEvent.ACTION_UP) changeMagY(-0.01f);
-                return true;
             case KeyEvent.KEYCODE_DPAD_CENTER:
             case KeyEvent.KEYCODE_ENTER:
-                if (e.getAction() == KeyEvent.ACTION_UP) toggleMag();
+                // 长按确定（约 1 秒）：功能选单；短按：只提示，不做任何事
+                if (e.getAction() == KeyEvent.ACTION_DOWN && !okLongFired
+                        && (e.isLongPress() || e.getRepeatCount() >= 8)) {
+                    okLongFired = true;
+                    showMenu();
+                } else if (e.getAction() == KeyEvent.ACTION_UP) {
+                    lockHint();
+                }
                 return true;
-            // 数字 4 / 6：抗蓝光减弱 / 增强
-            case KeyEvent.KEYCODE_4:
-                if (e.getAction() == KeyEvent.ACTION_UP) changeBlue(-1);
-                return true;
-            case KeyEvent.KEYCODE_6:
-                if (e.getAction() == KeyEvent.ACTION_UP) changeBlue(1);
-                return true;
-            // 选单键 或 数字 7：叫出「设为开机主页」
             case KeyEvent.KEYCODE_MENU:
-            case KeyEvent.KEYCODE_7:
-                if (e.getAction() == KeyEvent.ACTION_UP) showHomeSetupDialog();
+                if (e.getAction() == KeyEvent.ACTION_UP) showMenu();
+                return true;
+            default:
+                if (e.getAction() == KeyEvent.ACTION_UP) lockHint();
+                return true;   // 其他按键全部忽略
+        }
+    }
+
+    private long lastLockHint = 0;
+
+    /** 平常按到其他键：最多每 10 秒提示一次怎么进选单 */
+    private void lockHint() {
+        long now = SystemClock.elapsedRealtime();
+        if (now - lastLockHint < 10000) return;
+        lastLockHint = now;
+        Toast.makeText(this, "要操作请长按「确定」约 1 秒，进入功能选单", Toast.LENGTH_SHORT).show();
+    }
+
+    // ---------- 功能选单（V-22）：长按确定 或 选单键。只用上下左右、确定、返回，任何遥控器都能操作 ----------
+
+    /** V-25 最高画质 1080p。没设定过时：记忆体 1.5 GB 以上的电视（如 Sony）开，小电视（512 MB）关，免得卡 */
+    private boolean hq1080() {
+        android.content.SharedPreferences sp = getSharedPreferences("hq", MODE_PRIVATE);
+        if (sp.contains("on")) return sp.getBoolean("on", false);
+        try {
+            android.app.ActivityManager am = (android.app.ActivityManager) getSystemService(ACTIVITY_SERVICE);
+            android.app.ActivityManager.MemoryInfo mi = new android.app.ActivityManager.MemoryInfo();
+            am.getMemoryInfo(mi);
+            return !am.isLowRamDevice() && mi.totalMem >= 1500L * 1024 * 1024;
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    private TextView menuView, adjustView;
+    private int menuIdx = 0;
+    private int adjustMode = 0;          // 0 = 没有；1 = 调位置；2 = 调大小
+    private boolean okLongFired = false;
+    static final int M_MAG = 0, M_POS = 1, M_SIZE = 2, M_BLUE = 3, M_INFO = 4, M_HQ = 5, M_HDMI = 6,
+            M_KEYS = 7, M_INSTALL = 8, M_HOME = 9, M_TVHOME = 10, M_CLOSE = 11, M_COUNT = 12;
+
+    private String menuLabel(int i) {
+        switch (i) {
+            case M_MAG: return "大字幕：" + (magOn ? "开（确定 = 关）" : "关（确定 = 开）");
+            case M_POS: return "调整大字幕位置（上下左右移动字）";
+            case M_SIZE: return "调整大字幕大小（放大缩小、框宽窄）";
+            case M_BLUE: return "抗蓝光：" + (blueLevel == 0 ? "关闭" : blueLevel + " / " + BLUE_MAX) + "　◀ ▶ 调整";
+            case M_INFO: return "显示画质与心跳报告";
+            case M_HQ: return "最高画质：" + (hq1080() ? "1080p" : "720p") + "（确定 = 切换）";
+            case M_HDMI:
+                if (!HdmiWatcher.supported(this)) return "HDMI 自动切换：这台电视不支援";
+                return "HDMI 自动切换：" + (HdmiWatcher.enabled(this) ? "开" : "关") + "（确定 = 切换）";
+            case M_KEYS: return "遥控器操作说明";
+            case M_INSTALL: return "安装说明";
+            case M_HOME: return "设为开机主页";
+            case M_TVHOME: return "回到电视主页（Sony / Google TV 主页）";
+            default: return "关闭选单";
+        }
+    }
+
+    private void showMenu() {
+        if (menuView == null) {
+            menuView = new TextView(this);
+            menuView.setTextColor(Color.WHITE);
+            menuView.setBackgroundColor(Color.argb(230, 10, 20, 40));
+            menuView.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 22);
+            menuView.setLineSpacing(0f, 1.25f);
+            int pad = Math.round(getResources().getDisplayMetrics().density * 28);
+            menuView.setPadding(pad, pad, pad, pad);
+            menuView.setFocusable(false);
+            FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(-2, -2, android.view.Gravity.CENTER);
+            root.addView(menuView, lp);
+        }
+        drawMenu();
+        menuView.setVisibility(View.VISIBLE);
+        menuView.bringToFront();
+        handler.removeCallbacks(autoHideMenu);
+        handler.postDelayed(autoHideMenu, 60000);
+    }
+
+    private void drawMenu() {
+        StringBuilder b = new StringBuilder("功能选单　（上下选择，确定执行，返回关闭）\n\n");
+        for (int i = 0; i < M_COUNT; i++) {
+            b.append(i == menuIdx ? "▶ " : "　 ").append(menuLabel(i)).append("\n");
+        }
+        menuView.setText(b.toString());
+    }
+
+    private void hideMenu() {
+        handler.removeCallbacks(autoHideMenu);
+        if (menuView != null) menuView.setVisibility(View.GONE);
+    }
+
+    private final Runnable autoHideMenu = new Runnable() {
+        @Override
+        public void run() {
+            hideMenu();
+        }
+    };
+
+    private boolean handleMenuKey(KeyEvent e) {
+        int k = e.getKeyCode();
+        if (k == KeyEvent.KEYCODE_VOLUME_UP || k == KeyEvent.KEYCODE_VOLUME_DOWN
+                || k == KeyEvent.KEYCODE_VOLUME_MUTE || k == KeyEvent.KEYCODE_POWER) return false;
+        if (e.getAction() != KeyEvent.ACTION_UP) return true;
+        handler.removeCallbacks(autoHideMenu);
+        handler.postDelayed(autoHideMenu, 60000);
+        switch (k) {
+            case KeyEvent.KEYCODE_DPAD_UP:
+                menuIdx = (menuIdx + M_COUNT - 1) % M_COUNT;
+                break;
+            case KeyEvent.KEYCODE_DPAD_DOWN:
+                menuIdx = (menuIdx + 1) % M_COUNT;
+                break;
+            case KeyEvent.KEYCODE_DPAD_LEFT:
+            case KeyEvent.KEYCODE_DPAD_RIGHT:
+                if (menuIdx == M_BLUE) changeBlue(k == KeyEvent.KEYCODE_DPAD_RIGHT ? 1 : -1);
+                break;
+            case KeyEvent.KEYCODE_DPAD_CENTER:
+            case KeyEvent.KEYCODE_ENTER:
+                menuSelect();
                 return true;
             case KeyEvent.KEYCODE_BACK:
             case KeyEvent.KEYCODE_ESCAPE:
-                if (e.getAction() == KeyEvent.ACTION_UP) onBackTap();
+            case KeyEvent.KEYCODE_MENU:
+                hideMenu();
                 return true;
             default:
-                return true;   // 其他按键（换台、暂停等）全部忽略
+                return true;
         }
+        drawMenu();
+        return true;
+    }
+
+    private void menuSelect() {
+        switch (menuIdx) {
+            case M_MAG:
+                toggleMag();
+                drawMenu();
+                break;
+            case M_POS:
+            case M_SIZE:
+                hideMenu();
+                if (!magOn) toggleMag();
+                startAdjust(menuIdx == M_POS ? 1 : 2);
+                break;
+            case M_BLUE:
+                changeBlue(blueLevel >= BLUE_MAX ? -blueLevel : 1);   // 确定：一级一级加，到顶回到关闭
+                drawMenu();
+                break;
+            case M_INFO:
+                hideMenu();
+                toggleInfo();
+                break;
+            case M_HQ: {
+                boolean on = !hq1080();
+                getSharedPreferences("hq", MODE_PRIVATE).edit().putBoolean("on", on).apply();
+                Toast.makeText(this, on ? "最高画质改为 1080p（网速够才会到 1080p）"
+                        : "最高画质改为 720p（较省网路、较不卡）", Toast.LENGTH_LONG).show();
+                drawMenu();
+                if (!inBackup && !fallback) loadPlayer();   // 重新载入直播，套用新设定
+                break;
+            }
+            case M_HDMI:
+                if (HdmiWatcher.supported(this)) {
+                    boolean on = !HdmiWatcher.enabled(this);
+                    HdmiWatcher.setEnabled(this, on);
+                    Toast.makeText(this, on ? "HDMI 自动切换：开" : "HDMI 自动切换：关", Toast.LENGTH_SHORT).show();
+                }
+                drawMenu();
+                break;
+            case M_KEYS:
+                hideMenu();
+                showHelp(HELP_KEYS);
+                break;
+            case M_INSTALL:
+                hideMenu();
+                showHelp(HELP_INSTALL);
+                break;
+            case M_HOME:
+                hideMenu();
+                showHomeSetupDialog();
+                break;
+            case M_TVHOME:
+                hideMenu();
+                exitToTvHome();
+                break;
+            default:
+                hideMenu();
+        }
+    }
+
+    /** 调大字幕：1 = 位置（上下左右移动字），2 = 大小（上下放大缩小，左右框窄宽）；确定切换，返回结束 */
+    private void startAdjust(int mode) {
+        adjustMode = mode;
+        if (adjustView == null) {
+            adjustView = new TextView(this);
+            adjustView.setTextColor(Color.WHITE);
+            adjustView.setBackgroundColor(Color.argb(210, 0, 60, 120));
+            adjustView.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 18);
+            int pad = Math.round(getResources().getDisplayMetrics().density * 10);
+            adjustView.setPadding(pad * 2, pad, pad * 2, pad);
+            adjustView.setFocusable(false);
+            FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(-2, -2,
+                    android.view.Gravity.TOP | android.view.Gravity.CENTER_HORIZONTAL);
+            lp.topMargin = pad * 2;
+            root.addView(adjustView, lp);
+        }
+        adjustView.setText(mode == 1
+                ? "调整位置：▲▼◀▶ 移动大字幕里的字　｜　确定 = 改调大小　｜　返回 = 完成"
+                : "调整大小：▲▼ 放大缩小　◀▶ 框变窄变宽　｜　确定 = 改调位置　｜　返回 = 完成");
+        adjustView.setVisibility(View.VISIBLE);
+        adjustView.bringToFront();
+    }
+
+    private void stopAdjust() {
+        adjustMode = 0;
+        if (adjustView != null) adjustView.setVisibility(View.GONE);
+        Toast.makeText(this, "大字幕设定已记住", Toast.LENGTH_SHORT).show();
+    }
+
+    private boolean handleAdjustKey(KeyEvent e) {
+        int k = e.getKeyCode();
+        if (k == KeyEvent.KEYCODE_VOLUME_UP || k == KeyEvent.KEYCODE_VOLUME_DOWN
+                || k == KeyEvent.KEYCODE_VOLUME_MUTE || k == KeyEvent.KEYCODE_POWER) return false;
+        if (e.getAction() != KeyEvent.ACTION_UP) return true;
+        switch (k) {
+            case KeyEvent.KEYCODE_DPAD_UP:
+                if (adjustMode == 1) changeMagY(0.01f); else changeMag(0.1f, 0f);
+                break;
+            case KeyEvent.KEYCODE_DPAD_DOWN:
+                if (adjustMode == 1) changeMagY(-0.01f); else changeMag(-0.1f, 0f);
+                break;
+            case KeyEvent.KEYCODE_DPAD_LEFT:
+                if (adjustMode == 1) changeMag(0f, 0.005f); else changeMagWidth(-0.002f);
+                break;
+            case KeyEvent.KEYCODE_DPAD_RIGHT:
+                if (adjustMode == 1) changeMag(0f, -0.005f); else changeMagWidth(0.002f);
+                break;
+            case KeyEvent.KEYCODE_DPAD_CENTER:
+            case KeyEvent.KEYCODE_ENTER:
+                startAdjust(adjustMode == 1 ? 2 : 1);
+                break;
+            case KeyEvent.KEYCODE_BACK:
+            case KeyEvent.KEYCODE_ESCAPE:
+            case KeyEvent.KEYCODE_MENU:
+                stopAdjust();
+                break;
+            default:
+                break;
+        }
+        return true;
     }
 
     // ---------- 数字 5：画面下方显示即时画质，每 2 秒更新，15 秒后自动关 ----------
@@ -685,20 +906,17 @@ public class MainActivity extends Activity {
     private TextView helpView;
 
     static final String HELP_KEYS_TEXT =
-            "遥控器操作说明\n\n"
-            + "确定　　　　　　大字幕 开 / 关\n"
-            + "上 / 下　　　　　大字幕 放大 / 缩小\n"
-            + "左 / 右　　　　　大字幕里的字 往左 / 往右\n"
-            + "2 / 8　　　　　　大字幕里的字 往上 / 往下\n"
-            + "CH- / CH+（1 / 3）大字幕框 变窄 / 变宽\n"
-            + "4 / 6　　　　　　抗蓝光 减弱 / 增强\n"
-            + "5　　　　　　　　即时画质与心跳报告（再按一次关闭）\n"
-
-            + "7 或 选单键　　　设为开机主页\n"
-            + "9　　　　　　　　安装说明\n"
-            + "0　　　　　　　　本说明\n"
-            + "返回键连按两次　　退出到电视主页\n"
-            + "音量、电源　　　　照常使用\n\n"
+            "遥控器操作说明（防误触：平常按键都不起作用）\n\n"
+            + "长按「确定」约 1 秒（或选单键）　叫出功能选单\n\n"
+            + "在功能选单里：\n"
+            + "上 / 下　　　选择项目\n"
+            + "确定　　　　执行\n"
+            + "左 / 右　　　调抗蓝光级数\n"
+            + "返回　　　　关闭选单\n\n"
+            + "调大字幕位置 / 大小时：上下左右调整，确定切换位置 / 大小，返回完成\n\n"
+            + "选单里有：大字幕开关、调位置、调大小、抗蓝光、画质与心跳、\n"
+            + "HDMI 自动切换、说明、设为开机主页、回到电视主页\n\n"
+            + "音量、电源照常使用；遥控器的「主页」键也会回到电视主页\n\n"
             + "（按任意键关闭）";
 
     static final String HELP_INSTALL_TEXT =
@@ -710,7 +928,7 @@ public class MainActivity extends Activity {
             + "3. 电视管家 → 自启动管理：允许「无上师电视台」，开机就会自动播放。\n"
             + "4. 备用影片：U 盘或电视内部建 LiveTV 文件夹，放 mp4，断网时自动播放。\n"
             + "5. 心跳报告：check.txt（一行 hc-ping.com 网址）放 LiveTV 文件夹，\n"
-            + "　 或 Android/data/com.example.livetv/files。按 5 查看状态。\n"
+            + "　 或 Android/data/com.example.livetv/files。长按确定 → 功能选单 →「显示画质与心跳报告」查看状态。\n"
             + "6. 注意：不要按「系统复位」、工厂菜单的 SHIPPING INIT / BOARD INIT。\n\n"
             + "完整说明请看「安装与操作说明」PDF。\n"
             + "（按任意键关闭）";
@@ -771,6 +989,7 @@ public class MainActivity extends Activity {
         if (blueFilter != null) blueFilter.bringToFront();
         if (mirror != null) mirror.view().bringToFront();
         if (helpView != null) helpView.bringToFront();
+        if (menuView != null) menuView.bringToFront();
         root.requestLayout();
         root.invalidate();
     }
@@ -811,7 +1030,7 @@ public class MainActivity extends Activity {
     }
 
     private void tooBigToast() {
-        Toast.makeText(this, "再调会盖住原本的字幕（字会消失），已到极限。\n要更大请先按 CH- 把框调窄",
+        Toast.makeText(this, "再调会盖住原本的字幕（字会消失），已到极限。\n要更大请先在「调整大小」按左键把框调窄",
                 Toast.LENGTH_LONG).show();
     }
 
@@ -953,7 +1172,7 @@ public class MainActivity extends Activity {
     private void captureFailed() {
         mirrorDenied = true;
         mirror.hide(web);
-        Toast.makeText(this, "没有允许截取画面，暂时不显示大字幕。\n按确定键两次可以再问一次。",
+        Toast.makeText(this, "没有允许截取画面，暂时不显示大字幕。\n长按确定 → 功能选单 → 大字幕关再开，可以再问一次。",
                 Toast.LENGTH_LONG).show();
     }
 

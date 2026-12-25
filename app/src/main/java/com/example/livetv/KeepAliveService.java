@@ -32,6 +32,7 @@ public class KeepAliveService extends Service {
 
     private long guardUntil = 0;
     private Heartbeat heartbeat;
+    private HdmiWatcher hdmi;
 
     /** 在接下来一段时间内，每 5 秒检查一次：播放画面不在最前面就把它叫回来。
      *  因为有些电视开机后，系统主页会比我们晚出现，把播放画面盖住。 */
@@ -44,7 +45,7 @@ public class KeepAliveService extends Service {
     private final Runnable guardTask = new Runnable() {
         @Override
         public void run() {
-            if (!MainActivity.visible && !MainActivity.userExited) launch(KeepAliveService.this);
+            if (!MainActivity.visible && !MainActivity.userExited && !HdmiWatcher.active) launch(KeepAliveService.this);
             if (android.os.SystemClock.elapsedRealtime() < guardUntil) {
                 handler.postDelayed(this, 5000);
             }
@@ -112,6 +113,8 @@ public class KeepAliveService extends Service {
 
         heartbeat = new Heartbeat(this);   // V-16 心跳报告
         heartbeat.start();
+        hdmi = new HdmiWatcher(this);   // V-22 HDMI 自动切换
+        hdmi.start();
         handler.postDelayed(usbCheck, 15000);   // V-20 U 盘自动复制
     }
 
@@ -127,6 +130,7 @@ public class KeepAliveService extends Service {
     public void onDestroy() {
         handler.removeCallbacksAndMessages(null);
         if (heartbeat != null) heartbeat.stop();
+        if (hdmi != null) hdmi.stop();
         try {
             unregisterReceiver(screenOn);
         } catch (Exception ignored) {

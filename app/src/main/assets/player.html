@@ -16,7 +16,7 @@
 <body>
 <div id="main">
   <iframe id="yt"
-    src="https://www.youtube.com/embed/ZzWBpGwKoaI?enablejsapi=1&autoplay=1&controls=0&rel=0&fs=0&disablekb=1&iv_load_policy=3&playsinline=1&origin=__ORIGIN__"
+    src="https://www.youtube.com/embed/ZzWBpGwKoaI?enablejsapi=1&autoplay=1&controls=0&rel=0&fs=0&disablekb=1&iv_load_policy=3&playsinline=1&vq=hd1080&origin=__ORIGIN__"
     allow="autoplay; encrypted-media" allowfullscreen></iframe>
 </div>
 <div id="mag"></div>
@@ -24,6 +24,27 @@
 <script>
   var MAG_ON = __MAG_ON__;
   var TRIAL = __TRIAL__;
+  // V-25 最高画质 1080p：电视的网页画面只有 1280×720 时，YouTube 只肯给到 720p。
+  // 把播放器做成真正的 1920×1080，再缩小贴满画面，YouTube 就会在网速够时给 1080p。
+  var HQ = __HQ__;
+  function fitHQ() {
+    var f = document.getElementById('yt');
+    var W = window.innerWidth, H = window.innerHeight;
+    if (HQ && W > 0 && W < 1920) {
+      var s = W / 1920;
+      f.style.width = '1920px';
+      f.style.height = Math.round(H / s) + 'px';
+      f.style.webkitTransform = 'scale(' + s + ')';
+      f.style.transform = 'scale(' + s + ')';
+    } else {
+      f.style.width = '100%';
+      f.style.height = '100%';
+      f.style.webkitTransform = '';
+      f.style.transform = '';
+    }
+  }
+  fitHQ();
+  window.addEventListener('resize', fitHQ);
   // V-21 画质：尽量 1080p，网络差时让 YouTube 自己往下降；
   // 低于 480p 超过 90 秒（字会模糊）就通知 App 改播备用影片。
   var GOOD_Q = { large: 1, hd720: 1, hd1080: 1, hd1440: 1, hd2160: 1, highres: 1 };
@@ -53,7 +74,7 @@
     return '目前画质：' + name + '（' + st + '）' + (low ? '  ⚠ 低于 480p' : '')
       + '\n电视画面：' + Math.round(window.innerWidth * (window.devicePixelRatio || 1)) + '×'
       + Math.round(window.innerHeight * (window.devicePixelRatio || 1))
-      + '　最低 480p，低于 90 秒改播备用影片';
+      + '　最高 ' + (HQ ? '1080p' : '720p') + '，最低 480p（低于 90 秒改播备用影片）';
   }
   function askHD(p) { try { p.setPlaybackQuality('hd1080'); } catch (e) {} }
 
