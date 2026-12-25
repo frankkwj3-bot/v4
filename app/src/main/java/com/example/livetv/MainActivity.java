@@ -74,7 +74,7 @@ public class MainActivity extends Activity {
     // ---------- 备用影片：直播讯号太弱时改播 U 盘影片 ----------
     static final long STALL_TO_BACKUP_MS = 25000;     // 直播停住超过 25 秒就切备用影片
     static final long RETRY_LIVE_EVERY_MS = 180000;   // 每 3 分钟试一次直播
-    static final long TRIAL_TIMEOUT_MS = 60000;       // 试播 60 秒还不行就继续备用影片
+    static final long TRIAL_TIMEOUT_MS = 90000;       // 试播 90 秒还不到 480p 就继续备用影片
     private BackupPlayer backup;
     private boolean inBackup = false;
     private boolean trialLive = false;                // 正在背景偷偷试播直播（静音）
@@ -499,6 +499,21 @@ public class MainActivity extends Activity {
             });
         }
 
+        /** V-21：直播画质低于 480p 太久（字会模糊）→ 改播备用影片 */
+        @JavascriptInterface
+        public void lowq(final String q) {
+            handler.post(new Runnable() {
+                @Override
+                public void run() {
+                    if (inBackup || fallback) return;
+                    if (enterBackup()) {
+                        Toast.makeText(MainActivity.this, "网络太慢，直播画质低于 480p，改播备用影片。\n每 3 分钟会再试直播。",
+                                Toast.LENGTH_LONG).show();
+                    }
+                }
+            });
+        }
+
         @JavascriptInterface
         public void error(final String code) {
             handler.post(new Runnable() {
@@ -564,18 +579,7 @@ public class MainActivity extends Activity {
                 return true;
             // 数字 5：显示目前解析度
             case KeyEvent.KEYCODE_5:
-                if (e.getAction() == KeyEvent.ACTION_UP && fallback) {
-                    Toast.makeText(MainActivity.this, "心跳报告：" + Heartbeat.lastResult, Toast.LENGTH_LONG).show();
-                } else if (e.getAction() == KeyEvent.ACTION_UP) {
-                    web.evaluateJavascript("qualityInfo()", new ValueCallback<String>() {
-                        @Override
-                        public void onReceiveValue(String v) {
-                            if (v != null && v.length() > 1) v = v.substring(1, v.length() - 1);
-                            Toast.makeText(MainActivity.this, v + "\n心跳报告：" + Heartbeat.lastResult,
-                                    Toast.LENGTH_LONG).show();
-                        }
-                    });
-                }
+                if (e.getAction() == KeyEvent.ACTION_UP) toggleInfo();
                 return true;
             // 数字 2 / 8：放大框里的字往上 / 往下移
             case KeyEvent.KEYCODE_2:
@@ -609,6 +613,71 @@ public class MainActivity extends Activity {
         }
     }
 
+    // ---------- 数字 5：画面下方显示即时画质，每 2 秒更新，15 秒后自动关 ----------
+
+    private TextView infoView;
+    private long infoUntil = 0;
+
+    private void toggleInfo() {
+        if (infoView != null && infoView.getVisibility() == View.VISIBLE) {
+            hideInfo();
+            return;
+        }
+        if (infoView == null) {
+            infoView = new TextView(this);
+            infoView.setTextColor(Color.WHITE);
+            infoView.setBackgroundColor(Color.argb(200, 0, 0, 0));
+            infoView.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 18);
+            int pad = Math.round(getResources().getDisplayMetrics().density * 12);
+            infoView.setPadding(pad * 2, pad, pad * 2, pad);
+            infoView.setFocusable(false);
+            FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(-2, -2,
+                    android.view.Gravity.BOTTOM | android.view.Gravity.CENTER_HORIZONTAL);
+            lp.bottomMargin = pad * 3;
+            root.addView(infoView, lp);
+        }
+        infoView.setVisibility(View.VISIBLE);
+        infoView.bringToFront();
+        infoUntil = SystemClock.elapsedRealtime() + 15000;
+        handler.removeCallbacks(infoTick);
+        handler.post(infoTick);
+    }
+
+    private void hideInfo() {
+        handler.removeCallbacks(infoTick);
+        if (infoView != null) infoView.setVisibility(View.GONE);
+    }
+
+    private final Runnable infoTick = new Runnable() {
+        @Override
+        public void run() {
+            if (infoView == null || SystemClock.elapsedRealtime() > infoUntil) {
+                hideInfo();
+                return;
+            }
+            final String hb = "心跳报告：" + Heartbeat.lastResult;
+            if (inBackup) {
+                infoView.setText("目前播放：备用影片（直播网络太慢或中断，每 3 分钟会再试）\n" + hb);
+            } else if (fallback) {
+                infoView.setText("目前播放：YouTube 网页模式（看不到画质）\n" + hb);
+            } else {
+                web.evaluateJavascript("qualityInfo()", new ValueCallback<String>() {
+                    @Override
+                    public void onReceiveValue(String v) {
+                        if (v == null || v.length() < 2 || "null".equals(v)) v = "\"目前画质：侦测中\"";
+                        try {
+                            v = new org.json.JSONArray("[" + v + "]").getString(0);   // 正确解开中文和换行
+                        } catch (Exception ex) {
+                            v = v.substring(1, v.length() - 1).replace("\\n", "\n");
+                        }
+                        if (infoView != null) infoView.setText(v + "\n" + hb);
+                    }
+                });
+            }
+            handler.postDelayed(this, 2000);
+        }
+    };
+
     // ---------- 画面上的说明（数字 0 / 9） ----------
 
     static final int HELP_KEYS = 0;
@@ -623,7 +692,8 @@ public class MainActivity extends Activity {
             + "2 / 8　　　　　　大字幕里的字 往上 / 往下\n"
             + "CH- / CH+（1 / 3）大字幕框 变窄 / 变宽\n"
             + "4 / 6　　　　　　抗蓝光 减弱 / 增强\n"
-            + "5　　　　　　　　解析度与心跳报告状态\n"
+            + "5　　　　　　　　即时画质与心跳报告（再按一次关闭）\n"
+
             + "7 或 选单键　　　设为开机主页\n"
             + "9　　　　　　　　安装说明\n"
             + "0　　　　　　　　本说明\n"
@@ -803,6 +873,7 @@ public class MainActivity extends Activity {
         if (!magOn) {
             mirror.stop();
             mirror.hide(web);
+            stopService(new Intent(this, CaptureService.class));
         }
         loadPlayer();
         startMirrorIfNeeded();
@@ -836,6 +907,7 @@ public class MainActivity extends Activity {
         if (requestingCapture) return;   // 已经在等授权了
         try {
             requestingCapture = true;
+            if (android.os.Build.VERSION.SDK_INT < 34) CaptureService.start(this);   // Android 10～13：先开好
             startActivityForResult(mirror.captureIntent(), REQ_CAPTURE);
         } catch (Exception e) {
             requestingCapture = false;
@@ -845,19 +917,44 @@ public class MainActivity extends Activity {
     }
 
     @Override
-    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+    protected void onActivityResult(int requestCode, int resultCode, final Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
         if (requestCode != REQ_CAPTURE) return;
         requestingCapture = false;
         askStorageOnce();
-        if (resultCode == RESULT_OK && data != null && mirror.start(resultCode, data)) {
+        if (resultCode != RESULT_OK || data == null) {
+            captureFailed();
+            return;
+        }
+        final int rc = resultCode;
+        if (android.os.Build.VERSION.SDK_INT >= 29) {
+            // Android 10 以上：等「截取画面」前台服务准备好再开始
+            CaptureService.start(this);
+            handler.postDelayed(new Runnable() {
+                int tries = 0;
+                @Override
+                public void run() {
+                    if (mirror.start(rc, data)) {
+                        refreshMag();
+                    } else if (++tries < 5) {
+                        handler.postDelayed(this, 600);
+                    } else {
+                        captureFailed();
+                    }
+                }
+            }, 600);
+        } else if (mirror.start(rc, data)) {
             refreshMag();
         } else {
-            mirrorDenied = true;
-            mirror.hide(web);
-            Toast.makeText(this, "没有允许截取画面，暂时不显示大字幕。\n按确定键两次可以再问一次。",
-                    Toast.LENGTH_LONG).show();
+            captureFailed();
         }
+    }
+
+    private void captureFailed() {
+        mirrorDenied = true;
+        mirror.hide(web);
+        Toast.makeText(this, "没有允许截取画面，暂时不显示大字幕。\n按确定键两次可以再问一次。",
+                Toast.LENGTH_LONG).show();
     }
 
     // ---------- 备用影片 ----------
@@ -943,7 +1040,8 @@ public class MainActivity extends Activity {
         if (checkSelfPermission(android.Manifest.permission.READ_EXTERNAL_STORAGE)
                 == android.content.pm.PackageManager.PERMISSION_GRANTED) return;
         requestingPerm = true;
-        requestPermissions(new String[]{android.Manifest.permission.READ_EXTERNAL_STORAGE}, 88);
+        requestPermissions(new String[]{android.Manifest.permission.READ_EXTERNAL_STORAGE,
+                android.Manifest.permission.WRITE_EXTERNAL_STORAGE}, 88);
     }
 
     @Override

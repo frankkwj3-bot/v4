@@ -51,6 +51,15 @@ public class KeepAliveService extends Service {
         }
     };
 
+    /** V-20：每 30 秒看一次有没有插着 U 盘，有 LiveTV 文件夹就自动复制到电视 */
+    private final Runnable usbCheck = new Runnable() {
+        @Override
+        public void run() {
+            UsbCopier.checkAsync(KeepAliveService.this);
+            handler.postDelayed(this, 30000);
+        }
+    };
+
     static void startFromBoot(Context c) {
         Intent i = new Intent(c, KeepAliveService.class);
         i.putExtra("boot", true);
@@ -103,6 +112,7 @@ public class KeepAliveService extends Service {
 
         heartbeat = new Heartbeat(this);   // V-16 心跳报告
         heartbeat.start();
+        handler.postDelayed(usbCheck, 15000);   // V-20 U 盘自动复制
     }
 
     @Override
