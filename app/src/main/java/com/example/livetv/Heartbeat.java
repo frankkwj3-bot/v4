@@ -166,26 +166,33 @@ class Heartbeat {
         return saved;
     }
 
+    /**
+     * V-29：先读电视自己的 check.txt，电视里没有才读 U 盘的。
+     * 这样拿装着别台电视 check.txt 的 U 盘来安装或更新，也不会把这台的网址换掉。
+     */
     private String readCheckFile() {
-        List<File> roots = new ArrayList<>();
-        File[] vols = new File("/storage").listFiles();
-        if (vols != null) {
-            for (File v : vols) {
-                String n = v.getName();
-                if (!"self".equals(n) && !"emulated".equals(n)) roots.add(v);
-            }
-        }
-        roots.add(Environment.getExternalStorageDirectory());
-        for (File r : roots) {
-            String s = readUrl(new File(new File(r, BackupPlayer.FOLDER), FILE));
-            if (s == null) s = readUrl(new File(r, FILE));
-            if (s != null) return s;
-        }
+        File internal = Environment.getExternalStorageDirectory();
+        String s = readUrl(new File(new File(internal, BackupPlayer.FOLDER), FILE));
+        if (s == null) s = readUrl(new File(internal, FILE));
+        if (s != null) return s;
         File[] appDirs = ctx.getExternalFilesDirs(null);
         if (appDirs != null) {
             for (File d : appDirs) {
                 if (d == null) continue;
-                String s = readUrl(new File(d, FILE));
+                s = readUrl(new File(d, FILE));
+                if (s != null) return s;
+            }
+        }
+        // 电视里没有，而且之前也没记住网址：才读 U 盘（第一次设定用）
+        SharedPreferences p = ctx.getSharedPreferences("hb", Context.MODE_PRIVATE);
+        if (p.getString("url", null) != null) return null;
+        File[] vols = new File("/storage").listFiles();
+        if (vols != null) {
+            for (File v : vols) {
+                String n = v.getName();
+                if ("self".equals(n) || "emulated".equals(n)) continue;
+                s = readUrl(new File(new File(v, BackupPlayer.FOLDER), FILE));
+                if (s == null) s = readUrl(new File(v, FILE));
                 if (s != null) return s;
             }
         }
