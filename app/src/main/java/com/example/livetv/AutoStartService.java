@@ -14,8 +14,8 @@ import java.util.List;
 import java.util.Set;
 
 /**
- * 辅助功能服务：电视开机时由系统自动启动（不受厂商「自启动」限制），
- * 然后把播放画面打开；开机后几分钟内，只要电视主页跑到前面，就再把播放画面叫回来。
+ * 輔助功能服務：電視開機時由系統自動啟動（不受廠商「自啟動」限制），
+ * 然後把播放畫面開啟；開機後幾分鐘內，只要電視主頁跑到前面，就再把播放畫面叫回來。
  */
 public class AutoStartService extends AccessibilityService {
 
@@ -43,7 +43,7 @@ public class AutoStartService extends AccessibilityService {
     @Override
     public void onAccessibilityEvent(AccessibilityEvent e) {
         if (e == null || e.getPackageName() == null) return;
-        // 开机后 3 分钟内，电视主页一出现就切回播放画面
+        // 開機後 3 分鐘內，電視主頁一出現就切回播放畫面
         if (SystemClock.elapsedRealtime() - connectedAt > 180000) return;
         if (homePackages.contains(e.getPackageName().toString()) && !MainActivity.visible
                 && !MainActivity.userExited) {
@@ -55,7 +55,7 @@ public class AutoStartService extends AccessibilityService {
     public void onInterrupt() {
     }
 
-    /** 这个辅助功能是否已打开 */
+    /** 這個輔助功能是否已開啟 */
     static boolean isEnabled(Context c) {
         try {
             String s = Settings.Secure.getString(c.getContentResolver(),

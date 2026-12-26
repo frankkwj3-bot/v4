@@ -11,9 +11,9 @@ import android.os.Build;
 import android.os.IBinder;
 
 /**
- * V-19：Android 10 以上（例如 Sony Google TV）截取画面前，
- * 系统规定一定要先有一个「截取画面」类型的前台服务，否则大字幕出不来。
- * Android 9 以下用不到，但开着也不影响。
+ * V-19：Android 10 以上（例如 Sony Google TV）擷取畫面前，
+ * 系統規定一定要先有一個「擷取畫面」型別的前臺服務，否則大字幕出不來。
+ * Android 9 以下用不到，但開著也不影響。
  */
 public class CaptureService extends Service {
 
@@ -40,8 +40,8 @@ public class CaptureService extends Service {
         } else {
             b = new Notification.Builder(this);
         }
-        Notification n = b.setContentTitle("无上师电视台")
-                .setContentText("大字幕运作中")
+        Notification n = b.setContentTitle("無上師電視台")
+                .setContentText("大字幕運作中")
                 .setSmallIcon(R.drawable.ic_tv)
                 .build();
         try {

@@ -14,19 +14,19 @@ import java.io.InputStream;
 import java.io.OutputStream;
 
 /**
- * V-20：U 盘插上电视后，自动把 U 盘里 LiveTV 文件夹的内容（备用影片、check.txt）
- * 复制到电视里面，不需要文件管理器。复制完就可以拔掉 U 盘。
+ * V-20：隨身碟插上電視後，自動把隨身碟裡 LiveTV 資料夾的內容（備用影片、check.txt）
+ * 複製到電視裡面，不需要檔案管理器。複製完就可以拔掉隨身碟。
  *
- * 复制到哪里：优先放电视内部存储的 LiveTV 文件夹（卸载 App 也不会被删）；
- * 没有写入权限的电视，改放 App 自己的文件夹 Android/data/com.example.livetv/files。
- * 已经一样（同档名、同大小）的档案不会重复复制。
+ * 複製到哪裡：優先放電視內部儲存的 LiveTV 資料夾（解除安裝 App 也不會被刪）；
+ * 沒有寫入權限的電視，改放 App 自己的資料夾 Android/data/com.example.livetv/files。
+ * 已經一樣（同檔名、同大小）的檔案不會重複複製。
  */
 class UsbCopier {
 
     private static volatile boolean busy = false;
     private static final Handler main = new Handler(Looper.getMainLooper());
 
-    /** 在背景检查一次；正在复制中就跳过 */
+    /** 在背景檢查一次；正在複製中就跳過 */
     static void checkAsync(final Context c) {
         if (busy) return;
         busy = true;
@@ -59,7 +59,7 @@ class UsbCopier {
         }
     }
 
-    /** 能写电视内部 LiveTV 就用它；不能就用 App 自己的文件夹 */
+    /** 能寫電視內部 LiveTV 就用它；不能就用 App 自己的資料夾 */
     private static File targetDir(Context ctx, File internal) {
         File d = new File(internal, BackupPlayer.FOLDER);
         if ((d.isDirectory() || d.mkdirs()) && d.canWrite()) {
@@ -89,16 +89,16 @@ class UsbCopier {
         for (File f : files) {
             if (!wanted(f)) continue;
             File out = new File(dest, f.getName());
-            if (out.isFile() && out.length() == f.length()) continue;   // 已经有了
-            // check.txt：电视里已经有就不覆盖，免得插错 U 盘把别台的网址换进来
+            if (out.isFile() && out.length() == f.length()) continue;   // 已經有了
+            // check.txt：電視裡已經有就不覆蓋，免得插錯隨身碟把別臺的網址換進來
             if (Heartbeat.FILE.equalsIgnoreCase(f.getName()) && out.isFile()) continue;
             if (!enoughSpace(dest, f.length())) {
-                toast(ctx, "电视空间不够，没有复制：" + f.getName());
+                toast(ctx, "電視空間不夠，沒有複製：" + f.getName());
                 failed++;
                 continue;
             }
             if (!announced) {
-                toast(ctx, "正在从 U 盘复制 LiveTV 到电视，请先不要拔 U 盘……");
+                toast(ctx, "正在從隨身碟複製 LiveTV 到電視，請先不要拔隨身碟……");
                 announced = true;
             }
             if (copyFile(f, out)) done++;
@@ -106,8 +106,8 @@ class UsbCopier {
         }
         if (done > 0 || failed > 0) {
             toast(ctx, failed == 0
-                    ? "已复制 " + done + " 个档案到电视，可以拔掉 U 盘了"
-                    : "复制完成 " + done + " 个，失败 " + failed + " 个");
+                    ? "已複製 " + done + " 個檔案到電視，可以拔掉隨身碟了"
+                    : "複製完成 " + done + " 個，失敗 " + failed + " 個");
         }
     }
 
@@ -120,7 +120,7 @@ class UsbCopier {
         }
     }
 
-    /** 先写成暂存档，完整复制后才改名，拔掉 U 盘也不会留下坏档 */
+    /** 先寫成暫存檔，完整複製後才改名，拔掉隨身碟也不會留下壞檔 */
     private static boolean copyFile(File src, File out) {
         File tmp = new File(out.getParentFile(), out.getName() + ".part");
         InputStream in = null;

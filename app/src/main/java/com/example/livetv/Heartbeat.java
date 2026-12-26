@@ -20,24 +20,24 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * 心跳报告（V-16）：每 5 分钟连一次 Healthchecks.io 的网址，报告电视状态。
+ * 心跳報告（V-16）：每 5 分鐘連一次 Healthchecks.io 的網址，報告電視狀態。
  *
- * 设定方法：在 U 盘（或电视）的 LiveTV 文件夹放一个 check.txt，
- * 里面写一行网址，例如 https://hc-ping.com/xxxxxxxx-xxxx-...
- * App 读到一次后会记住，之后拔掉 U 盘也会继续报告。
- * 想停止报告：check.txt 里写 off。
+ * 設定方法：在隨身碟（或電視）的 LiveTV 資料夾放一個 check.txt，
+ * 裡面寫一行網址，例如 https://hc-ping.com/xxxxxxxx-xxxx-...
+ * App 讀到一次後會記住，之後拔掉隨身碟也會繼續報告。
+ * 想停止報告：check.txt 裡寫 off。
  *
- * 正常 → 连网址本身；不正常（备用影片、卡住、退出、待机）→ 连「网址/fail」，
- * 网站会马上通知。电视断电或断网 → 网站等不到心跳，也会通知。
+ * 正常 → 連網址本身；不正常（備用影片、卡住、退出、待機）→ 連「網址/fail」，
+ * 網站會馬上通知。電視斷電或斷網 → 網站等不到心跳，也會通知。
  */
 class Heartbeat {
 
-    static final long EVERY_MS = 5 * 60 * 1000;     // 每 5 分钟报告一次
-    static final long FIRST_MS = 2 * 60 * 1000;     // 开机 2 分钟后第一次报告
-    static final long PLAY_OK_MS = 2 * 60 * 1000;   // 2 分钟内有播放回报才算正常
+    static final long EVERY_MS = 5 * 60 * 1000;     // 每 5 分鐘報告一次
+    static final long FIRST_MS = 2 * 60 * 1000;     // 開機 2 分鐘後第一次報告
+    static final long PLAY_OK_MS = 2 * 60 * 1000;   // 2 分鐘內有播放回報才算正常
     static final String FILE = "check.txt";
 
-    static volatile String lastResult = "未设定";
+    static volatile String lastResult = "未設定";
 
     private final Context ctx;
     private final Handler main = new Handler(Looper.getMainLooper());
@@ -86,11 +86,11 @@ class Heartbeat {
         String url = findUrl();
         if (url == null) {
             if (turnedOff) {
-                lastResult = "已关闭（check.txt 写的是 off）";
+                lastResult = "已關閉（check.txt 寫的是 off）";
             } else if (!canReadStorage()) {
-                lastResult = "未设定（没有存储权限，请把 check.txt 放到 Android/data/com.example.livetv/files）";
+                lastResult = "未設定（沒有儲存權限，請把 check.txt 放到 Android/data/com.example.livetv/files）";
             } else {
-                lastResult = "未设定（找不到 check.txt，请确认档名不是 check.txt.txt）";
+                lastResult = "未設定（找不到 check.txt，請確認檔名不是 check.txt.txt）";
             }
             return;
         }
@@ -98,25 +98,25 @@ class Heartbeat {
         boolean ok = "ok".equals(st[0]);
         String target = ok ? url : url + "/fail";
         String body = st[1] + "\n版本 " + version()
-                + "\n开机 " + (SystemClock.elapsedRealtime() / 60000) + " 分钟";
+                + "\n開機 " + (SystemClock.elapsedRealtime() / 60000) + " 分鐘";
         int code = send(target, body);
-        lastResult = (code >= 200 && code < 300 ? "已报告：" : "报告失败(" + code + ")：") + st[1];
+        lastResult = (code >= 200 && code < 300 ? "已報告：" : "報告失敗(" + code + ")：") + st[1];
     }
 
-    /** 判断目前状态：{"ok"/"fail", 说明} */
+    /** 判斷目前狀態：{"ok"/"fail", 說明} */
     private String[] status() {
         PowerManager pm = (PowerManager) ctx.getSystemService(Context.POWER_SERVICE);
         boolean screenOn = pm == null || pm.isInteractive();
-        if (!screenOn) return new String[]{"fail", "电视待机（屏幕关闭）"};
-        if (HdmiWatcher.active) return new String[]{"ok", "正在播放 HDMI 外接画面（" + HdmiWatcher.activeName + "）"};
-        if (MainActivity.nowBackup) return new String[]{"fail", "直播中断，正在播放备用影片"};
+        if (!screenOn) return new String[]{"fail", "電視待機（螢幕關閉）"};
+        if (HdmiWatcher.active) return new String[]{"ok", "正在播放 HDMI 外接畫面（" + HdmiWatcher.activeName + "）"};
+        if (MainActivity.nowBackup) return new String[]{"fail", "直播中斷，正在播放備用影片"};
         if (!MainActivity.visible) {
-            if (MainActivity.userExited) return new String[]{"fail", "已退出到电视主页（主页键或选单）"};
-            return new String[]{"fail", "播放画面不在最前面"};
+            if (MainActivity.userExited) return new String[]{"fail", "已退出到電視主頁（主頁鍵或選單）"};
+            return new String[]{"fail", "播放畫面不在最前面"};
         }
         long since = SystemClock.elapsedRealtime() - MainActivity.lastPlayingAt;
         if (MainActivity.lastPlayingAt == 0 || since > PLAY_OK_MS) {
-            return new String[]{"fail", "直播卡住（" + (since / 1000) + " 秒没有画面）"};
+            return new String[]{"fail", "直播卡住（" + (since / 1000) + " 秒沒有畫面）"};
         }
         return new String[]{"ok", "直播正常"};
     }
@@ -137,13 +137,13 @@ class Heartbeat {
             os.close();
             return c.getResponseCode();
         } catch (Exception e) {
-            return -1;   // 没网络
+            return -1;   // 沒網路
         } finally {
             if (c != null) c.disconnect();
         }
     }
 
-    /** 找 check.txt；找到就记住，找不到就用之前记住的网址 */
+    /** 找 check.txt；找到就記住，找不到就用之前記住的網址 */
     private String findUrl() {
         SharedPreferences p = ctx.getSharedPreferences("hb", Context.MODE_PRIVATE);
         String saved = p.getString("url", null);
@@ -153,13 +153,13 @@ class Heartbeat {
                 turnedOff = true;
                 if (saved != null) {
                     p.edit().remove("url").apply();
-                    toast("心跳报告已关闭");
+                    toast("播放情況報告已關閉");
                 }
                 return null;
             }
             if (!found.equals(saved)) {
                 p.edit().putString("url", found).apply();
-                toast("心跳报告已开启（每 5 分钟报告一次）");
+                toast("播放情況報告已開啟（每 5 分鐘回報一次）");
             }
             return found;
         }
@@ -167,8 +167,8 @@ class Heartbeat {
     }
 
     /**
-     * V-29：先读电视自己的 check.txt，电视里没有才读 U 盘的。
-     * 这样拿装着别台电视 check.txt 的 U 盘来安装或更新，也不会把这台的网址换掉。
+     * V-29：先讀電視自己的 check.txt，電視裡沒有才讀隨身碟的。
+     * 這樣拿裝著別臺電視 check.txt 的隨身碟來安裝或更新，也不會把這臺的網址換掉。
      */
     private String readCheckFile() {
         File internal = Environment.getExternalStorageDirectory();
@@ -183,7 +183,7 @@ class Heartbeat {
                 if (s != null) return s;
             }
         }
-        // 电视里没有，而且之前也没记住网址：才读 U 盘（第一次设定用）
+        // 電視裡沒有，而且之前也沒記住網址：才讀隨身碟（第一次設定用）
         SharedPreferences p = ctx.getSharedPreferences("hb", Context.MODE_PRIVATE);
         if (p.getString("url", null) != null) return null;
         File[] vols = new File("/storage").listFiles();

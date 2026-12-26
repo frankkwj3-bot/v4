@@ -7,18 +7,18 @@
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" />
-    <!-- V-20：把 U 盘的 LiveTV 复制到电视内部存储 -->
+    <!-- V-20：把隨身碟的 LiveTV 複製到電視內部儲存 -->
     <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="29" />
-    <!-- V-19：Android 10 以上截取画面（大字幕）需要 -->
+    <!-- V-19：Android 10 以上擷取畫面（大字幕）需要 -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" />
-    <!-- V-19：Android 10 以上开机自动叫出画面的备用方法（「显示在其他应用程式上层」） -->
+    <!-- V-19：Android 10 以上開機自動叫出畫面的備用方法（「顯示在其他應用程式上層」） -->
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
 
     <uses-feature android:name="android.software.leanback" android:required="false" />
     <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
 
     <application
-        android:label="无上师电视台"
+        android:label="無上師電視台"
         android:icon="@drawable/ic_tv"
         android:banner="@drawable/ic_tv"
         android:hardwareAccelerated="true"
@@ -32,14 +32,14 @@
             android:screenOrientation="landscape"
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|uiMode|density">
 
-            <!-- 在应用列表 / 电视主页显示 -->
+            <!-- 在應用列表 / 電視主頁顯示 -->
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
                 <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
             </intent-filter>
 
-            <!-- 可被设为「主页」：开机和按主页键都会回到这里 -->
+            <!-- 可被設為「主頁」：開機和按主頁鍵都會回到這裡 -->
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.HOME" />
@@ -56,10 +56,10 @@
             android:exported="false"
             android:foregroundServiceType="mediaProjection" />
 
-        <!-- 开机自动播放（辅助功能），由系统在开机时自动启动 -->
+        <!-- 開機自動播放（輔助功能），由系統在開機時自動啟動 -->
         <service
             android:name=".AutoStartService"
-            android:label="无上师电视台 开机自动播放"
+            android:label="無上師電視台 開機自動播放"
             android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE"
             android:exported="true">
             <intent-filter>
@@ -79,7 +79,7 @@
                 <action android:name="com.htc.intent.action.QUICKBOOT_POWERON" />
                 <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
             </intent-filter>
-            <!-- 开机时系统挂载 U 盘的通知：很多电视挡开机通知，但这个通常不挡 -->
+            <!-- 開機時系統掛載隨身碟的通知：很多電視擋開機通知，但這個通常不擋 -->
             <intent-filter>
                 <action android:name="android.intent.action.MEDIA_MOUNTED" />
                 <data android:scheme="file" />

@@ -15,10 +15,10 @@ import java.util.Arrays;
 import java.util.List;
 
 /**
- * 备用影片：直播讯号太弱或中断时，改播 U 盘（或电视里）的影片，循环播放。
+ * 備用影片：直播訊號太弱或中斷時，改播隨身碟（或電視裡）的影片，迴圈播放。
  *
- * 影片放法：有「LiveTV」文件夹就播里面的影片；没有的话，就播 U 盘最外层的影片。
- * 有好几个影片的话，会依档名顺序轮流播放。
+ * 影片放法：有「LiveTV」資料夾就播裡面的影片；沒有的話，就播隨身碟最外層的影片。
+ * 有好幾個影片的話，會依檔名順序輪流播放。
  */
 public class BackupPlayer {
 
@@ -53,17 +53,17 @@ public class BackupPlayer {
             @Override
             public boolean onError(MediaPlayer mp, int what, int extra) {
                 if (files.size() > 1) playNext();
-                else playAt(index);   // 只有一个就重新播
+                else playAt(index);   // 只有一個就重新播
                 return true;
             }
         });
     }
 
-    /** 重新找一次影片（U 盘可能后来才插上） */
+    /** 重新找一次影片（隨身碟可能後來才插上） */
     int refresh() {
         files.clear();
         List<File> roots = new ArrayList<>();
-        // 1. U 盘、电视内部空间的最外层
+        // 1. 隨身碟、電視內部空間的最外層
         File storage = new File("/storage");
         File[] vols = storage.listFiles();
         if (vols != null) {
@@ -74,11 +74,11 @@ public class BackupPlayer {
         }
         roots.add(Environment.getExternalStorageDirectory());
         for (File r : roots) addVideos(new File(r, FOLDER));
-        // 没有 LiveTV 文件夹的话，改用 U 盘（或电视）最外层的影片
+        // 沒有 LiveTV 資料夾的話，改用隨身碟（或電視）最外層的影片
         if (files.isEmpty()) {
             for (File r : roots) addVideos(r);
         }
-        // 2. App 自己的文件夹（不需要权限）：Android/data/com.example.livetv/files
+        // 2. App 自己的資料夾（不需要權限）：Android/data/com.example.livetv/files
         File[] appDirs = ctx.getExternalFilesDirs(null);
         if (appDirs != null) {
             for (File d : appDirs) if (d != null) addVideos(d);

@@ -5,10 +5,10 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <style>
   html, body { margin: 0; padding: 0; width: 100%; height: 100%; background: #000; overflow: hidden; }
-  /* 主画面：永远全屏，大小不变（左边被放大镜盖住的只是原本的小字幕） */
+  /* 主畫面：永遠全屏，大小不變（左邊被放大鏡蓋住的只是原本的小字幕） */
   #main { position: fixed; top: 0; bottom: 0; right: 0; left: 0; }
   #yt { width: 100%; height: 100%; border: 0; transform-origin: 0 0; }
-  /* 左边：放大镜，只显示最左边那一行繁体中文字幕 */
+  /* 左邊：放大鏡，只顯示最左邊那一行繁體中文字幕 */
   #mag { position: fixed; left: 0; top: 0; height: 100%; width: 0; overflow: hidden; background: #000; display: none; z-index: 10; }
   #yt2 { position: absolute; left: 0; top: 0; border: 0; }
 </style>
@@ -24,8 +24,8 @@
 <script>
   var MAG_ON = __MAG_ON__;
   var TRIAL = __TRIAL__;
-  // V-25 最高画质 1080p：电视的网页画面只有 1280×720 时，YouTube 只肯给到 720p。
-  // 把播放器做成真正的 1920×1080，再缩小贴满画面，YouTube 就会在网速够时给 1080p。
+  // V-25 最高畫質 1080p：電視的網頁畫面只有 1280×720 時，YouTube 只肯給到 720p。
+  // 把播放器做成真正的 1920×1080，再縮小貼滿畫面，YouTube 就會在網速夠時給 1080p。
   var HQ = __HQ__;
   function fitHQ() {
     var f = document.getElementById('yt');
@@ -45,21 +45,21 @@
   }
   fitHQ();
   window.addEventListener('resize', fitHQ);
-  // V-21 画质：尽量 1080p，网络差时让 YouTube 自己往下降；
-  // 低于 480p 超过 90 秒（字会模糊）就通知 App 改播备用影片。
+  // V-21 畫質：儘量 1080p，網路差時讓 YouTube 自己往下降；
+  // 低於 480p 超過 90 秒（字會模糊）就通知 App 改播備用影片。
   var GOOD_Q = { large: 1, hd720: 1, hd1080: 1, hd1440: 1, hd2160: 1, highres: 1 };
-  var LOW_MS = 90000;      // 低画质撑多久才切备用
-  var TRIAL_OK_MS = 15000; // 试播时，480p 以上要稳定这么久才算恢复
+  var LOW_MS = 90000;      // 低畫質撐多久才切備用
+  var TRIAL_OK_MS = 15000; // 試播時，480p 以上要穩定這麼久才算恢復
   var lowSince = 0, goodSince = 0, lowReported = false;
   function qualityGood() {
     try { return !!GOOD_Q[player.getPlaybackQuality()]; } catch (e) { return false; }
-  }   // true = 在备用影片后面静音试播直播
+  }   // true = 在備用影片後面靜音試播直播
   var player = null, player2 = null, playing = false;
 
   function report(fn, v) { try { Android[fn](String(v)); } catch (e) {} }
 
-  // 显示目前两个播放器的解析度（遥控器数字 5）
-  // 把 YouTube 的画质代号翻成看得懂的解析度（遥控器数字 5）
+  // 顯示目前兩個播放器的解析度（遙控器數字 5）
+  // 把 YouTube 的畫質代號翻成看得懂的解析度（遙控器數字 5）
   var Q_NAME = { tiny: '144p', small: '240p', medium: '360p', large: '480p', hd720: '720p',
                  hd1080: '1080p', hd1440: '1440p', hd2160: '4K', highres: '4K 以上' };
   function qualityInfo() {
@@ -67,18 +67,18 @@
     try { q = player.getPlaybackQuality(); } catch (e) {}
     try {
       var ps = player.getPlayerState();
-      st = ps === 1 ? '播放中' : ps === 3 ? '缓冲中…' : ps === 2 ? '暂停' : '载入中';
-    } catch (e) { st = '载入中'; }
-    var name = Q_NAME[q] || (q === 'unknown' || q === '?' ? '侦测中' : q);
+      st = ps === 1 ? '播放中' : ps === 3 ? '緩衝中…' : ps === 2 ? '暫停' : '載入中';
+    } catch (e) { st = '載入中'; }
+    var name = Q_NAME[q] || (q === 'unknown' || q === '?' ? '偵測中' : q);
     var low = (q in Q_NAME) && !GOOD_Q[q];
-    return '画质设定：最高 ' + (HQ ? '1080p' : '720p') + '，最低 480p（低于 90 秒改播备用影片）'
-      + '\n目前画质：' + name + '（' + st + '）' + (low ? '  ⚠ 低于 480p' : '')
-      + '\n电视萤幕大小：' + Math.round(window.innerWidth * (window.devicePixelRatio || 1)) + '×'
+    return '畫質設定：最高 ' + (HQ ? '1080p' : '720p') + '，最低 480p（低於 90 秒改播備用影片）'
+      + '\n目前畫質：' + name + '（' + st + '）' + (low ? '  ⚠ 低於 480p' : '')
+      + '\n電視螢幕大小：' + Math.round(window.innerWidth * (window.devicePixelRatio || 1)) + '×'
       + Math.round(window.innerHeight * (window.devicePixelRatio || 1));
   }
   function askHD(p) { try { p.setPlaybackQuality('hd1080'); } catch (e) {} }
 
-  // s = 放大倍数，x0 = 字幕在画面中的左边位置，w = 框的宽度（都是画面宽度的比例）
+  // s = 放大倍數，x0 = 字幕在畫面中的左邊位置，w = 框的寬度（都是畫面寬度的比例）
   // y0 = 往上裁掉多少（越小，字越往下）
   function layout(s, x0, w, y0) {
     var mag = document.getElementById('mag');
@@ -91,8 +91,8 @@
     mag.style.width = pw + 'px';
     var f = document.getElementById('yt2');
     if (f) {
-      // 直接把播放器做成放大后的真实大小（不用画面缩放），
-      // YouTube 会因此选择更高的解析度，字比较清楚
+      // 直接把播放器做成放大後的真實大小（不用畫面縮放），
+      // YouTube 會因此選擇更高的解析度，字比較清楚
       f.style.width = Math.round(W * s) + 'px';
       f.style.height = Math.round(H * s) + 'px';
       var t = 'translate(' + Math.round(-x0 * s * W) + 'px,' + Math.round(-y0 * s * H) + 'px)';
@@ -108,7 +108,7 @@
   layout(__MAG_SCALE__, __MAG_X__, __MAG_W__, __MAG_Y__);
 
   function kick() {
-    // 若有声自动播放被挡，先静音播放再打开声音
+    // 若有聲自動播放被擋，先靜音播放再開啟聲音
     if (!playing && player && !TRIAL) {
       try {
         player.mute(); player.playVideo();
@@ -128,10 +128,10 @@
         },
         onStateChange: function (e) {
           playing = (e.data === 1);
-          // 试播时先不报「播放中」，等画质够好（下方每 5 秒检查）才报
+          // 試播時先不報「播放中」，等畫質夠好（下方每 5 秒檢查）才報
           if (!(TRIAL && e.data === 1)) report('state', e.data);
-          if (e.data === 1) setTimeout(syncMag, 2000);   // 主画面缓冲完，马上对齐一次
-          if (e.data === 2 || e.data === 5) setTimeout(function () { player.playVideo(); }, 2000); // 被暂停就继续播
+          if (e.data === 1) setTimeout(syncMag, 2000);   // 主畫面緩衝完，馬上對齊一次
+          if (e.data === 2 || e.data === 5) setTimeout(function () { player.playVideo(); }, 2000); // 被暫停就繼續播
         },
         onError: function (e) { report('error', e.data); }
       }
@@ -148,9 +148,9 @@
     }
   }
 
-  // 让左边放大镜的字幕跟主画面同步。
-  // 直播的「目前时间」在两个播放器里起点不同，所以改比「离直播最新画面落后几秒」，
-  // 把左边调成跟主画面落后一样多。
+  // 讓左邊放大鏡的字幕跟主畫面同步。
+  // 直播的「目前時間」在兩個播放器裡起點不同，所以改比「離直播最新畫面落後幾秒」，
+  // 把左邊調成跟主畫面落後一樣多。
   var lastSeek = 0;
   function lagOf(p) { return p.getDuration() - p.getCurrentTime(); }
   function syncMag() {
@@ -159,7 +159,7 @@
       if (player.getPlayerState() !== 1) return;
       var d1 = player.getDuration(), d2 = player2.getDuration();
       if (!(d1 > 0) || !(d2 > 0)) return;
-      var diff = lagOf(player2) - lagOf(player);   // 正数 = 左边比较慢
+      var diff = lagOf(player2) - lagOf(player);   // 正數 = 左邊比較慢
       var now = Date.now();
       if (Math.abs(diff) > 0.8 && now - lastSeek > 10000) {
         lastSeek = now;
@@ -170,7 +170,7 @@
   }
   setInterval(syncMag, 3000);
 
-  // 两边一起跳到直播最新画面，重新对齐（开始播放 10 秒后一次，之后每 10 分钟一次）
+  // 兩邊一起跳到直播最新畫面，重新對齊（開始播放 10 秒後一次，之後每 10 分鐘一次）
   function hardSync() {
     try {
       if (MAG_ON && player && player2) {
@@ -185,7 +185,7 @@
   setTimeout(hardSync, 10000);
   setInterval(hardSync, 10 * 60 * 1000);
 
-  // 每 5 秒回报一次「正在播放」：没回报太久，就表示讯号断了（会切备用影片）
+  // 每 5 秒回報一次「正在播放」：沒回報太久，就表示訊號斷了（會切備用影片）
   setInterval(function () {
     try {
       if (!player || player.getPlayerState() !== 1) return;
@@ -193,7 +193,7 @@
       if (good) { lowSince = 0; lowReported = false; if (!goodSince) goodSince = now; }
       else { goodSince = 0; if (!lowSince) lowSince = now; }
       if (TRIAL) {
-        // 试播：480p 以上稳定 15 秒才算直播恢复
+        // 試播：480p 以上穩定 15 秒才算直播恢復
         if (good && now - goodSince >= TRIAL_OK_MS) report('state', 1);
         return;
       }
@@ -205,7 +205,7 @@
     } catch (e) {}
   }, 5000);
 
-  // 试播成功、要正式切回直播时：打开声音
+  // 試播成功、要正式切回直播時：開啟聲音
   function goLive() {
     TRIAL = false;
     try { player.unMute(); player.setVolume(100); } catch (e) {}

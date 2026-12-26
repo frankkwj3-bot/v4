@@ -31,30 +31,30 @@ import java.io.InputStream;
 
 public class MainActivity extends Activity {
 
-    // ===================== 设置区 =====================
-    /** 无上师电视台 YouTube 直播频道 (Live SupremeMasterTV) */
+    // ===================== 設定區 =====================
+    /** 無上師電視台 YouTube 直播頻道 (Live SupremeMasterTV) */
     static final String CHANNEL_ID = "UC2dULJJ_G6TTNjsunSxP7ag";
 
-    /** 左边「放大镜」：只把最左边那行繁体中文字幕放大，直播画面本身大小不变。
-     *  遥控器：上/下 = 字幕大小，左/右 = 对准字幕位置，确定 = 开/关放大镜。会自动记住。 */
-    static final float DEFAULT_MAG_SCALE = 1.8f;   // 放大倍数
-    static final float DEFAULT_MAG_W = 0.034f;     // 框的宽度：只框住繁体那一行
+    /** 左邊「放大鏡」：只把最左邊那行繁體中文字幕放大，直播畫面本身大小不變。
+     *  遙控器：上/下 = 字幕大小，左/右 = 對準字幕位置，確定 = 開/關放大鏡。會自動記住。 */
+    static final float DEFAULT_MAG_SCALE = 1.8f;   // 放大倍數
+    static final float DEFAULT_MAG_W = 0.034f;     // 框的寬度：只框住繁體那一行
     static final float DEFAULT_MAG_Y = 0.04f;      // 往上裁掉多少（越小，字越往下）
-    static final float DEFAULT_MAG_X = 0.08f;      // 繁体字幕在画面左边的位置（画面宽度的比例）
+    static final float DEFAULT_MAG_X = 0.08f;      // 繁體字幕在畫面左邊的位置（畫面寬度的比例）
     // =================================================
 
     static final String ORIGIN = "https://livetv.local";
     static final String FALLBACK_URL = "https://m.youtube.com/watch?v=ZzWBpGwKoaI";
 
-    static final long CHECK_EVERY_MS = 30000;   // 每 30 秒检查一次
-    static final long STALL_LIMIT_MS = 90000;   // 超过 90 秒没在播放就重新载入
+    static final long CHECK_EVERY_MS = 30000;   // 每 30 秒檢查一次
+    static final long STALL_LIMIT_MS = 90000;   // 超過 90 秒沒在播放就重新載入
 
     private final Handler handler = new Handler(Looper.getMainLooper());
     private FrameLayout root;
     private WebView web;
     private View customView;
 
-    private boolean fallback = false;   // true = 改用 YouTube 手机网页播放
+    private boolean fallback = false;   // true = 改用 YouTube 手機網頁播放
     private int embedFails = 0;
     private int fallbackStalls = 0;
     private long lastPlaying;
@@ -64,20 +64,20 @@ public class MainActivity extends Activity {
     private float magW;
     private float magY;
 
-    // ---------- 截图放大镜（参考 V10.exe） ----------
+    // ---------- 截圖放大鏡（參考 V10.exe） ----------
     static final int REQ_CAPTURE = 77;
     private ScreenMirror mirror;
-    private boolean mirrorMode;          // true = 截图放大（同步），false = 双播放器
-    private boolean mirrorDenied = false; // 这次没被允许截图，就暂时改用双播放器
+    private boolean mirrorMode;          // true = 截圖放大（同步），false = 雙播放器
+    private boolean mirrorDenied = false; // 這次沒被允許截圖，就暫時改用雙播放器
     private boolean requestingCapture = false;
 
-    // ---------- 备用影片：直播讯号太弱时改播 U 盘影片 ----------
-    static final long STALL_TO_BACKUP_MS = 25000;     // 直播停住超过 25 秒就切备用影片
-    static final long RETRY_LIVE_EVERY_MS = 180000;   // 每 3 分钟试一次直播
-    static final long TRIAL_TIMEOUT_MS = 90000;       // 试播 90 秒还不到 480p 就继续备用影片
+    // ---------- 備用影片：直播訊號太弱時改播隨身碟影片 ----------
+    static final long STALL_TO_BACKUP_MS = 25000;     // 直播停住超過 25 秒就切備用影片
+    static final long RETRY_LIVE_EVERY_MS = 180000;   // 每 3 分鐘試一次直播
+    static final long TRIAL_TIMEOUT_MS = 90000;       // 試播 90 秒還不到 480p 就繼續備用影片
     private BackupPlayer backup;
     private boolean inBackup = false;
-    private boolean trialLive = false;                // 正在背景偷偷试播直播（静音）
+    private boolean trialLive = false;                // 正在背景偷偷試播直播（靜音）
     private boolean warnedNoBackup = false;
     private boolean requestingPerm = false;
     private boolean askedPerm = false;
@@ -85,18 +85,18 @@ public class MainActivity extends Activity {
 
     private boolean askedHome = false;
 
-    /** 播放画面是否正显示在最前面（给背景服务判断用） */
+    /** 播放畫面是否正顯示在最前面（給背景服務判斷用） */
     static volatile boolean visible = false;
-    static volatile boolean nowBackup = false;      // 心跳报告用：是否在播备用影片
-    static volatile long lastPlayingAt = 0;         // 心跳报告用：最后一次回报正在播放的时间
+    static volatile boolean nowBackup = false;      // 心跳報告用：是否在播備用影片
+    static volatile long lastPlayingAt = 0;         // 心跳報告用：最後一次回報正在播放的時間
 
-    /** 使用者用返回键主动退出了（暂停自动拉回） */
+    /** 使用者用返回鍵主動退出了（暫停自動拉回） */
     static volatile boolean userExited = false;
 
     private int backTaps = 0;
     private long firstBackTap = 0;
 
-    // ---------- 生命周期 ----------
+    // ---------- 生命週期 ----------
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -108,7 +108,7 @@ public class MainActivity extends Activity {
         root.setBackgroundColor(Color.BLACK);
         web = new WebView(this);
         web.setBackgroundColor(Color.BLACK);
-        web.setFocusable(false);   // 遥控器方向键不会点到网页上的东西
+        web.setFocusable(false);   // 遙控器方向鍵不會點到網頁上的東西
         root.addView(web, new FrameLayout.LayoutParams(-1, -1));
         setContentView(root);
         mirror = new ScreenMirror(this, root);
@@ -125,8 +125,8 @@ public class MainActivity extends Activity {
         magX = getPreferences(MODE_PRIVATE).getFloat("mx3", DEFAULT_MAG_X);
         magW = getPreferences(MODE_PRIVATE).getFloat("mw3", DEFAULT_MAG_W);
         magY = getPreferences(MODE_PRIVATE).getFloat("my3", DEFAULT_MAG_Y);
-        mirrorMode = true;   // V-18：取消双播放器（太耗资源），只用截图放大
-        magOn = getPreferences(MODE_PRIVATE).getBoolean("magOn3", true);   // 预设：一开始就有大字幕
+        mirrorMode = true;   // V-18：取消雙播放器（太耗資源），只用截圖放大
+        magOn = getPreferences(MODE_PRIVATE).getBoolean("magOn3", true);   // 預設：一開始就有大字幕
         setupWebView();
         showWebViewVersion();
         handler.postDelayed(new Runnable() {
@@ -137,7 +137,7 @@ public class MainActivity extends Activity {
         }, 4000);
     }
 
-    /** 开启时在画面下方显示 WebView 版本，方便排查问题 */
+    /** 開啟時在畫面下方顯示 WebView 版本，方便排查問題 */
     private void showWebViewVersion() {
         String ver = "未知";
         try {
@@ -166,7 +166,7 @@ public class MainActivity extends Activity {
         super.onResume();
         visible = true;
         userExited = false;
-        HdmiWatcher.active = false;   // 回到直播画面了
+        HdmiWatcher.active = false;   // 回到直播畫面了
         hideSystemBars();
         web.onResume();
         handler.postDelayed(new Runnable() {
@@ -177,7 +177,7 @@ public class MainActivity extends Activity {
         }, 8000);
     }
 
-    /** 本 App 是不是电视的「主页」 */
+    /** 本 App 是不是電視的「主頁」 */
     private boolean isDefaultHome() {
         Intent h = new Intent(Intent.ACTION_MAIN);
         h.addCategory(Intent.CATEGORY_HOME);
@@ -186,11 +186,11 @@ public class MainActivity extends Activity {
         return r != null && r.activityInfo != null && getPackageName().equals(r.activityInfo.packageName);
     }
 
-    /** 开机自动播放还没设好的话，询问要不要设为开机主页 */
+    /** 開機自動播放還沒設好的話，詢問要不要設定開機主頁 */
     private void askToBeHome() {
         if (askedHome || isFinishing() || isDefaultHome() || AutoStartService.isEnabled(this)) return;
-        if (android.os.Build.VERSION.SDK_INT >= 29) return;   // Google TV 等新版 Android 不能设主页，不必问
-        // 已经能开机自动播放（收过开机或 U 盘通知），或按过「不要再显示」，就不再自动跳出
+        if (android.os.Build.VERSION.SDK_INT >= 29) return;   // Google TV 等新版 Android 不能設主頁，不必問
+        // 已經能開機自動播放（收過開機或隨身碟通知），或按過「不要再顯示」，就不再自動跳出
         android.content.SharedPreferences b = getSharedPreferences("boot", MODE_PRIVATE);
         if (b.getLong("bootAt", 0) > 0 || b.getLong("mountAt", 0) > 0
                 || getPreferences(MODE_PRIVATE).getBoolean("noHomeAsk", false)) return;
@@ -198,51 +198,51 @@ public class MainActivity extends Activity {
         showHomeSetupDialog();
     }
 
-    /** 设为开机主页的说明窗口（遥控器选单键也会叫出来） */
+    /** 設定開機主頁的說明視窗（遙控器選單鍵也會叫出來） */
     private void showHomeSetupDialog() {
         if (isFinishing()) return;
         if (isDefaultHome()) {
-            Toast.makeText(this, "已经是开机主页了，通电就会自动播放", Toast.LENGTH_LONG).show();
+            Toast.makeText(this, "已經是開機主頁了，通電就會自動播放", Toast.LENGTH_LONG).show();
             return;
         }
         new android.app.AlertDialog.Builder(this)
-                .setTitle("设为开机主页")
-                .setMessage("要让电视一通电就直接播放，把「无上师电视台」设为主页。\n\n"
-                        + "按「去设定」后：\n"
-                        + "．如果跳出「选择主页」，选「无上师电视台」，有「一律」就选「一律」。\n"
-                        + "．如果进到设定画面，找「主页 / 桌面 / Home」，改成「无上师电视台」。\n\n"
-                        + "另一个方法：直接按遥控器的主页键（房子图案），若跳出「选择主页」，选「无上师电视台」和「一律」。\n\n"
-                        + "（随时可长按确定进入功能选单，选「设为开机主页」再叫出这个窗口）")
-                .setPositiveButton("去设定", new android.content.DialogInterface.OnClickListener() {
+                .setTitle("設定開機主頁")
+                .setMessage("要讓電視一通電就直接播放，把「無上師電視台」設為主頁。\n\n"
+                        + "按「去設定」後：\n"
+                        + "．如果跳出「選擇主頁」，選「無上師電視台」，有「一律」就選「一律」。\n"
+                        + "．如果進到設定畫面，找「主頁 / 桌面 / Home」，改成「無上師電視台」。\n\n"
+                        + "另一個方法：直接按遙控器的主頁鍵（房子圖案），若跳出「選擇主頁」，選「無上師電視台」和「一律」。\n\n"
+                        + "（隨時可長按確定進入功能選單，選「設定開機主頁」再叫出這個視窗）")
+                .setPositiveButton("去設定", new android.content.DialogInterface.OnClickListener() {
                     @Override
                     public void onClick(android.content.DialogInterface d, int w) {
                         openHomeSettings();
                     }
                 })
-                .setNegativeButton("不要再显示", new android.content.DialogInterface.OnClickListener() {
+                .setNegativeButton("不要再顯示", new android.content.DialogInterface.OnClickListener() {
                     @Override
                     public void onClick(android.content.DialogInterface d, int w) {
                         getPreferences(MODE_PRIVATE).edit().putBoolean("noHomeAsk", true).apply();
                     }
                 })
-                .setNeutralButton("以后再说", null)
+                .setNeutralButton("以後再說", null)
                 .show();
     }
 
-    /** 开启时显示开机自动播放的状态，方便排查 */
+    /** 開啟時顯示開機自動播放的狀態，方便排查 */
     private void showAutoStartStatus() {
         android.content.SharedPreferences p = getSharedPreferences("boot", MODE_PRIVATE);
         java.text.SimpleDateFormat f = new java.text.SimpleDateFormat("MM/dd HH:mm", java.util.Locale.US);
         long boot = p.getLong("bootAt", 0), acc = p.getLong("accAt", 0), mnt = p.getLong("mountAt", 0);
-        String msg = "开机通知：" + (boot > 0 ? f.format(new java.util.Date(boot)) : "从未收到")
-                + "\nU盘通知：" + (mnt > 0 ? f.format(new java.util.Date(mnt)) : "从未收到")
-                + "\n辅助功能：" + (AutoStartService.isEnabled(this) ? "已打开" : "未打开")
+        String msg = "開機通知：" + (boot > 0 ? f.format(new java.util.Date(boot)) : "從未收到")
+                + "\n隨身碟通知：" + (mnt > 0 ? f.format(new java.util.Date(mnt)) : "從未收到")
+                + "\n輔助功能：" + (AutoStartService.isEnabled(this) ? "已開啟" : "未開啟")
                 + (acc > 0 ? "（上次 " + f.format(new java.util.Date(acc)) + "）" : "");
         Toast.makeText(this, msg, Toast.LENGTH_LONG).show();
     }
 
     private void openHomeSettings() {
-        // 1. 系统的「主页 App」设定画面（大多数 Android 有）
+        // 1. 系統的「主頁 App」設定畫面（大多數 Android 有）
         try {
             Intent i = new Intent(Settings.ACTION_HOME_SETTINGS);
             i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
@@ -250,44 +250,44 @@ public class MainActivity extends Activity {
             return;
         } catch (Exception ignored) {
         }
-        // 2. 直接叫出「选择主页」清单
+        // 2. 直接叫出「選擇主頁」清單
         try {
             Intent h = new Intent(Intent.ACTION_MAIN);
             h.addCategory(Intent.CATEGORY_HOME);
-            Intent chooser = Intent.createChooser(h, "选择主页");
+            Intent chooser = Intent.createChooser(h, "選擇主頁");
             chooser.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
             startActivity(chooser);
             return;
         } catch (Exception ignored) {
         }
-        // 3. 退而求其次：打开系统设定，让使用者自己找
+        // 3. 退而求其次：開啟系統設定，讓使用者自己找
         try {
             startActivity(new Intent(Settings.ACTION_SETTINGS));
-            Toast.makeText(this, "请在设定里找「主页 / 桌面 / Home」，改成「无上师电视台」", Toast.LENGTH_LONG).show();
+            Toast.makeText(this, "請在設定裡找「主頁 / 桌面 / Home」，改成「無上師電視台」", Toast.LENGTH_LONG).show();
         } catch (Exception e) {
-            Toast.makeText(this, "这台电视找不到主页设定，可能要用电脑设定", Toast.LENGTH_LONG).show();
+            Toast.makeText(this, "這臺電視找不到主頁設定，可能要用電腦設定", Toast.LENGTH_LONG).show();
         }
     }
 
-    /** 用户按了遥控器的「主页」键（Sony 的 HOME）：回到电视主页，暂停自动拉回，直到下次开机或待机唤醒 */
+    /** 使用者按了遙控器的「主頁」鍵（Sony 的 HOME）：回到電視主頁，暫停自動拉回，直到下次開機或待機喚醒 */
     @Override
     protected void onUserLeaveHint() {
         super.onUserLeaveHint();
         if (!HdmiWatcher.active) {
             userExited = true;
-            Toast.makeText(this, "已回到电视主页。要看直播：在主页打开「无上师电视台」，或关机再开", Toast.LENGTH_LONG).show();
+            Toast.makeText(this, "已回到電視主頁。要看直播：在主頁開啟「無上師電視台」，或關機再開", Toast.LENGTH_LONG).show();
         }
     }
 
     @Override
     protected void onPause() {
-        if (!requestingCapture && !requestingPerm) visible = false;   // 授权窗口出现时，不算离开
+        if (!requestingCapture && !requestingPerm) visible = false;   // 授權視窗出現時，不算離開
         super.onPause();
     }
 
     @Override
     protected void onStop() {
-        // 离开画面（例如进入设置）时停止播放，回来时重新载入
+        // 離開畫面（例如進入設定）時停止播放，回來時重新載入
         handler.removeCallbacksAndMessages(null);
         if (inBackup) {
             backup.stop();
@@ -326,8 +326,8 @@ public class MainActivity extends Activity {
         WebSettings s = web.getSettings();
         s.setJavaScriptEnabled(true);
         s.setDomStorageEnabled(true);
-        s.setMediaPlaybackRequiresUserGesture(false);   // 允许有声自动播放
-        s.setSupportMultipleWindows(false);             // 不开新窗口
+        s.setMediaPlaybackRequiresUserGesture(false);   // 允許有聲自動播放
+        s.setSupportMultipleWindows(false);             // 不開新視窗
         s.setLoadWithOverviewMode(true);
         s.setUseWideViewPort(true);
         CookieManager.getInstance().setAcceptCookie(true);
@@ -349,8 +349,8 @@ public class MainActivity extends Activity {
             @Override
             @SuppressWarnings("deprecation")
             public void onReceivedError(WebView view, int errorCode, String description, String failingUrl) {
-                if (inBackup) return;   // 备用影片播放中，等下一次试播
-                // 网络断线：10 秒后重试（停住太久会自动切备用影片）
+                if (inBackup) return;   // 備用影片播放中，等下一次試播
+                // 網路斷線：10 秒後重試（停住太久會自動切備用影片）
                 scheduleReload(10000);
             }
 
@@ -363,7 +363,7 @@ public class MainActivity extends Activity {
         web.setWebChromeClient(new WebChromeClient() {
             @Override
             public Bitmap getDefaultVideoPoster() {
-                // 去掉部分电视上的灰色播放图标
+                // 去掉部分電視上的灰色播放圖示
                 return Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888);
             }
 
@@ -389,9 +389,9 @@ public class MainActivity extends Activity {
         });
     }
 
-    /** 只允许停留在 YouTube，点到其他链接一律挡下，不会跳走 */
+    /** 只允許停留在 YouTube，點到其他連結一律擋下，不會跳走 */
     private boolean blockNavigation(String url) {
-        if (!fallback) return true;   // 嵌入播放模式：完全不允许换页
+        if (!fallback) return true;   // 嵌入播放模式：完全不允許換頁
         Uri u = Uri.parse(url);
         String host = u.getHost() == null ? "" : u.getHost().toLowerCase();
         String scheme = u.getScheme() == null ? "" : u.getScheme().toLowerCase();
@@ -412,7 +412,7 @@ public class MainActivity extends Activity {
         String html = readAsset("player.html")
                 .replace("__CHANNEL__", CHANNEL_ID)
                 .replace("__ORIGIN__", ORIGIN)
-                .replace("__MAG_ON__", "false")   // 不再开第二个播放器
+                .replace("__MAG_ON__", "false")   // 不再開第二個播放器
                 .replace("__MAG_SCALE__", String.valueOf(magScale))
                 .replace("__MAG_X__", String.valueOf(magX))
                 .replace("__MAG_W__", String.valueOf(magW))
@@ -441,7 +441,7 @@ public class MainActivity extends Activity {
         handler.postDelayed(reloadTask, delayMs);
     }
 
-    // ---------- 看门狗：卡住、断线、直播中断时自动恢复 ----------
+    // ---------- 看門狗：卡住、斷線、直播中斷時自動恢復 ----------
 
     static final String CHECK_JS =
             "(function(){var v=document.querySelector('video');"
@@ -493,7 +493,7 @@ public class MainActivity extends Activity {
         }
     };
 
-    /** 网页里的播放器回报状态 */
+    /** 網頁裡的播放器回報狀態 */
     class Bridge {
         @JavascriptInterface
         public void state(final String s) {
@@ -504,15 +504,15 @@ public class MainActivity extends Activity {
                         lastPlaying = SystemClock.elapsedRealtime();
                         lastPlayingAt = lastPlaying;
                         embedFails = 0;
-                        if (inBackup && trialLive) exitBackup();   // 直播恢复了
-                    } else if ("0".equals(s)) {          // 直播结束
+                        if (inBackup && trialLive) exitBackup();   // 直播恢復了
+                    } else if ("0".equals(s)) {          // 直播結束
                         scheduleReload(30000);
                     }
                 }
             });
         }
 
-        /** V-21：直播画质低于 480p 太久（字会模糊）→ 改播备用影片 */
+        /** V-21：直播畫質低於 480p 太久（字會模糊）→ 改播備用影片 */
         @JavascriptInterface
         public void lowq(final String q) {
             handler.post(new Runnable() {
@@ -520,7 +520,7 @@ public class MainActivity extends Activity {
                 public void run() {
                     if (inBackup || fallback) return;
                     if (enterBackup()) {
-                        Toast.makeText(MainActivity.this, "网络太慢，直播画质低于 480p，改播备用影片。\n每 3 分钟会再试直播。",
+                        Toast.makeText(MainActivity.this, "網路太慢，直播畫質低於 480p，改播備用影片。\n每 3 分鐘會再試直播。",
                                 Toast.LENGTH_LONG).show();
                     }
                 }
@@ -532,8 +532,8 @@ public class MainActivity extends Activity {
             handler.post(new Runnable() {
                 @Override
                 public void run() {
-                    if (inBackup) return;   // 试播失败，继续备用影片
-                    // 不允许嵌入 / 播放器载入失败 → 改用 YouTube 手机网页
+                    if (inBackup) return;   // 試播失敗，繼續備用影片
+                    // 不允許嵌入 / 播放器載入失敗 → 改用 YouTube 手機網頁
                     embedFails = 2;
                     loadFallback();
                 }
@@ -541,35 +541,35 @@ public class MainActivity extends Activity {
         }
     }
 
-    // ---------- 遥控器 ----------
+    // ---------- 遙控器 ----------
 
     @Override
     public boolean dispatchKeyEvent(KeyEvent e) {
         int k = e.getKeyCode();
-        // 说明画面开着时：按任意键（音量除外）关掉说明
+        // 說明畫面開著時：按任意鍵（音量除外）關掉說明
         if (helpView != null && helpView.getVisibility() == View.VISIBLE
                 && k != KeyEvent.KEYCODE_VOLUME_UP && k != KeyEvent.KEYCODE_VOLUME_DOWN
                 && k != KeyEvent.KEYCODE_VOLUME_MUTE && k != KeyEvent.KEYCODE_POWER) {
             if (e.getAction() == KeyEvent.ACTION_UP) hideHelp();
             return true;
         }
-        // 长按确定刚叫出选单：放开的那一下不要当成「选择」
+        // 長按確定剛叫出選單：放開的那一下不要當成「選擇」
         if (okLongFired && (k == KeyEvent.KEYCODE_DPAD_CENTER || k == KeyEvent.KEYCODE_ENTER)) {
             if (e.getAction() == KeyEvent.ACTION_UP) okLongFired = false;
             return true;
         }
         if (adjustMode != 0 && handleAdjustKey(e)) return true;
         if (menuView != null && menuView.getVisibility() == View.VISIBLE && handleMenuKey(e)) return true;
-        // V-24 防误触：平常只有「长按确定」（或选单键）能叫出功能选单，其他按键都不起作用
+        // V-24 防誤觸：平常只有「長按確定」（或選單鍵）能叫出功能選單，其他按鍵都不起作用
         switch (k) {
             case KeyEvent.KEYCODE_VOLUME_UP:
             case KeyEvent.KEYCODE_VOLUME_DOWN:
             case KeyEvent.KEYCODE_VOLUME_MUTE:
             case KeyEvent.KEYCODE_POWER:
-                return super.dispatchKeyEvent(e);   // 音量、电源照常
+                return super.dispatchKeyEvent(e);   // 音量、電源照常
             case KeyEvent.KEYCODE_DPAD_CENTER:
             case KeyEvent.KEYCODE_ENTER:
-                // 长按确定（约 1 秒）：功能选单；短按：只提示，不做任何事
+                // 長按確定（約 1 秒）：功能選單；短按：只提示，不做任何事
                 if (e.getAction() == KeyEvent.ACTION_DOWN && !okLongFired
                         && (e.isLongPress() || e.getRepeatCount() >= 8)) {
                     okLongFired = true;
@@ -583,23 +583,45 @@ public class MainActivity extends Activity {
                 return true;
             default:
                 if (e.getAction() == KeyEvent.ACTION_UP) lockHint();
-                return true;   // 其他按键全部忽略
+                return true;   // 其他按鍵全部忽略
         }
     }
 
-    private long lastLockHint = 0;
+    static final int LOCK_HINT_MS = 15000;   // 提示顯示 15 秒
+    private TextView lockHintView;
 
-    /** 平常按到其他键：最多每 10 秒提示一次怎么进选单 */
+    /** 平常按到其他鍵：畫面下方顯示 15 秒「怎麼進選單」（再按會重新計時） */
     private void lockHint() {
-        long now = SystemClock.elapsedRealtime();
-        if (now - lastLockHint < 10000) return;
-        lastLockHint = now;
-        Toast.makeText(this, "要操作请长按「确定」约 1 秒，进入功能选单", Toast.LENGTH_SHORT).show();
+        if (lockHintView == null) {
+            lockHintView = new TextView(this);
+            lockHintView.setTextColor(Color.WHITE);
+            lockHintView.setBackgroundColor(Color.argb(220, 0, 60, 120));
+            lockHintView.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 22);
+            int pad = Math.round(getResources().getDisplayMetrics().density * 12);
+            lockHintView.setPadding(pad * 2, pad, pad * 2, pad);
+            lockHintView.setFocusable(false);
+            lockHintView.setText("要操作請長按「確定」約 1 秒，進入功能選單");
+            FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(-2, -2,
+                    android.view.Gravity.BOTTOM | android.view.Gravity.CENTER_HORIZONTAL);
+            lp.bottomMargin = pad * 4;
+            root.addView(lockHintView, lp);
+        }
+        lockHintView.setVisibility(View.VISIBLE);
+        lockHintView.bringToFront();
+        handler.removeCallbacks(hideLockHint);
+        handler.postDelayed(hideLockHint, LOCK_HINT_MS);
     }
 
-    // ---------- 功能选单（V-22）：长按确定 或 选单键。只用上下左右、确定、返回，任何遥控器都能操作 ----------
+    private final Runnable hideLockHint = new Runnable() {
+        @Override
+        public void run() {
+            if (lockHintView != null) lockHintView.setVisibility(View.GONE);
+        }
+    };
 
-    /** V-25 最高画质 1080p。没设定过时：记忆体 1.5 GB 以上的电视（如 Sony）开，小电视（512 MB）关，免得卡 */
+    // ---------- 功能選單（V-22）：長按確定 或 選單鍵。只用上下左右、確定、返回，任何遙控器都能操作 ----------
+
+    /** V-25 最高畫質 1080p。沒設定過時：記憶體 1.5 GB 以上的電視（如 Sony）開，小電視（512 MB）關，免得卡 */
     private boolean hq1080() {
         android.content.SharedPreferences sp = getSharedPreferences("hq", MODE_PRIVATE);
         if (sp.contains("on")) return sp.getBoolean("on", false);
@@ -615,31 +637,37 @@ public class MainActivity extends Activity {
 
     private TextView menuView, adjustView;
     private int menuIdx = 0;
-    private int adjustMode = 0;          // 0 = 没有；1 = 调位置；2 = 调大小
+    private int adjustMode = 0;          // 0 = 沒有；1 = 調位置；2 = 調大小
     private boolean okLongFired = false;
     static final int M_MAG = 0, M_POS = 1, M_SIZE = 2, M_BLUE = 3, M_INFO = 4, M_HQ = 5, M_HDMI = 6,
-            M_KEYS = 7, M_INSTALL = 8, M_HOME = 9, M_TVHOME = 10, M_CLOSE = 11, M_COUNT = 12;
+            M_KEYS = 7, M_INSTALL = 8, M_HOME = 9, M_TVHOME = 10, M_RESET = 11, M_CLOSE = 12, M_COUNT = 13;
 
     private String menuLabel(int i) {
         switch (i) {
-            case M_MAG: return "大字幕：" + (magOn ? "开（确定 = 关）" : "关（确定 = 开）");
-            case M_POS: return "调整大字幕位置（上下左右移动字）";
-            case M_SIZE: return "调整大字幕大小（放大缩小、框宽窄）";
-            case M_BLUE: return "抗蓝光：" + (blueLevel == 0 ? "关闭" : blueLevel + " / " + BLUE_MAX) + "　◀ ▶ 调整";
-            case M_INFO: return "显示画质与心跳报告";
-            case M_HQ: return "最高画质：" + (hq1080() ? "1080p" : "720p") + "（确定 = 切换）";
+            case M_MAG: return "大字幕：" + (magOn ? "開（確定 = 關）" : "關（確定 = 開）");
+            case M_POS: return "調整大字幕位置（上下左右移動字）";
+            case M_SIZE: return "調整大字幕大小（放大縮小、框寬窄）";
+            case M_BLUE: return "抗藍光比例：" + bluePct() + "　◀ ▶ 調整";
+            case M_INFO: return "顯示播放情況報告（畫質、網路回報）";
+            case M_HQ: return "最高畫質：" + (hq1080() ? "1080p" : "720p") + "（確定 = 切換）";
             case M_HDMI:
-                if (!HdmiWatcher.supported(this)) return "HDMI 自动切换：这台电视不支援";
-                return "HDMI 自动切换：" + (HdmiWatcher.enabled(this) ? "开" : "关") + "（确定 = 切换）";
-            case M_KEYS: return "遥控器操作说明";
-            case M_INSTALL: return "安装说明";
-            case M_HOME: return "设为开机主页";
-            case M_TVHOME: return "回到电视主页（Sony / Google TV 主页）";
-            default: return "关闭选单";
+                if (!HdmiWatcher.supported(this)) return "HDMI 自動切換：這臺電視不支援";
+                return "HDMI 自動切換：" + (HdmiWatcher.enabled(this) ? "開" : "關") + "（確定 = 切換）";
+            case M_KEYS: return "遙控器操作說明";
+            case M_INSTALL: return "安裝說明";
+            case M_HOME: return "設定開機主頁";
+            case M_TVHOME: return "回到電視主頁（Sony / Google TV 主頁）";
+            case M_RESET:
+                return SystemClock.elapsedRealtime() < resetArmedUntil
+                        ? "恢復原來的設定：再按一次確定就恢復"
+                        : "恢復原來的設定（大字幕、抗藍光、畫質、HDMI）";
+            default: return "關閉選單";
         }
     }
 
     private void showMenu() {
+        handler.removeCallbacks(hideLockHint);
+        hideLockHint.run();
         if (menuView == null) {
             menuView = new TextView(this);
             menuView.setTextColor(Color.WHITE);
@@ -660,15 +688,15 @@ public class MainActivity extends Activity {
     }
 
     private void drawMenu() {
-        StringBuilder b = new StringBuilder("功能选单　（上下选择，确定执行，返回关闭）\n");
-        b.append("目前版本：").append(appVersion()).append("　改版时间：").append(buildDate()).append("\n\n");
+        StringBuilder b = new StringBuilder("功能選單　（上下選擇，確定執行，返回關閉）\n");
+        b.append("目前版本：").append(appVersion()).append("　改版時間：").append(buildDate()).append("\n\n");
         for (int i = 0; i < M_COUNT; i++) {
             b.append(i == menuIdx ? "▶ " : "　 ").append(menuLabel(i)).append("\n");
         }
         menuView.setText(b.toString());
     }
 
-    /** 目前安装的版本，例如 V-30 */
+    /** 目前安裝的版本，例如 V-30 */
     private String appVersion() {
         try {
             return getPackageManager().getPackageInfo(getPackageName(), 0).versionName;
@@ -677,7 +705,7 @@ public class MainActivity extends Activity {
         }
     }
 
-    /** 改版日期（编译当天），由 build.gradle 自动写入 */
+    /** 改版日期（編譯當天），由 build.gradle 自動寫入 */
     private String buildDate() {
         try {
             int id = getResources().getIdentifier("build_date", "string", getPackageName());
@@ -685,6 +713,32 @@ public class MainActivity extends Activity {
         } catch (Exception e) {
             return "?";
         }
+    }
+
+    /** 抗藍光比例：0 級 = 關閉，1～5 級 = 20%～100% */
+    private String bluePct() {
+        return blueLevel == 0 ? "關閉（0%）" : (blueLevel * 100 / BLUE_MAX) + "%";
+    }
+
+    private long resetArmedUntil = 0;
+
+    /**
+     * 恢復原來的設定：大字幕開、位置大小回到預設、抗藍光關、最高畫質回到自動、HDMI 自動切換開。
+     * 不會動到：播放情況報告的網址（check.txt）、開機自動播放、截圖權限、備用影片。
+     */
+    private void resetSettings() {
+        getPreferences(MODE_PRIVATE).edit()
+                .remove("ms3").remove("mx3").remove("mw3").remove("my3")
+                .remove("magOn3").remove("blue").apply();
+        getSharedPreferences("hq", MODE_PRIVATE).edit().clear().apply();
+        HdmiWatcher.setEnabled(this, true);
+        Toast.makeText(this, "已恢復原來的設定，重新載入中…", Toast.LENGTH_LONG).show();
+        handler.postDelayed(new Runnable() {
+            @Override
+            public void run() {
+                recreate();
+            }
+        }, 800);
     }
 
     private void hideMenu() {
@@ -746,7 +800,7 @@ public class MainActivity extends Activity {
                 startAdjust(menuIdx == M_POS ? 1 : 2);
                 break;
             case M_BLUE:
-                changeBlue(blueLevel >= BLUE_MAX ? -blueLevel : 1);   // 确定：一级一级加，到顶回到关闭
+                changeBlue(blueLevel >= BLUE_MAX ? -blueLevel : 1);   // 確定：一級一級加，到頂回到關閉
                 drawMenu();
                 break;
             case M_INFO:
@@ -756,17 +810,17 @@ public class MainActivity extends Activity {
             case M_HQ: {
                 boolean on = !hq1080();
                 getSharedPreferences("hq", MODE_PRIVATE).edit().putBoolean("on", on).apply();
-                Toast.makeText(this, on ? "最高画质改为 1080p（网速够才会到 1080p）"
-                        : "最高画质改为 720p（较省网路、较不卡）", Toast.LENGTH_LONG).show();
+                Toast.makeText(this, on ? "最高畫質改為 1080p（網速夠才會到 1080p）"
+                        : "最高畫質改為 720p（較省網路、較不卡）", Toast.LENGTH_LONG).show();
                 drawMenu();
-                if (!inBackup && !fallback) loadPlayer();   // 重新载入直播，套用新设定
+                if (!inBackup && !fallback) loadPlayer();   // 重新載入直播，套用新設定
                 break;
             }
             case M_HDMI:
                 if (HdmiWatcher.supported(this)) {
                     boolean on = !HdmiWatcher.enabled(this);
                     HdmiWatcher.setEnabled(this, on);
-                    Toast.makeText(this, on ? "HDMI 自动切换：开" : "HDMI 自动切换：关", Toast.LENGTH_SHORT).show();
+                    Toast.makeText(this, on ? "HDMI 自動切換：開" : "HDMI 自動切換：關", Toast.LENGTH_SHORT).show();
                 }
                 drawMenu();
                 break;
@@ -782,6 +836,16 @@ public class MainActivity extends Activity {
                 hideMenu();
                 showHomeSetupDialog();
                 break;
+            case M_RESET:
+                if (SystemClock.elapsedRealtime() < resetArmedUntil) {
+                    resetArmedUntil = 0;
+                    hideMenu();
+                    resetSettings();
+                } else {
+                    resetArmedUntil = SystemClock.elapsedRealtime() + 5000;   // 5 秒內再按一次確定
+                    drawMenu();
+                }
+                break;
             case M_TVHOME:
                 hideMenu();
                 exitToTvHome();
@@ -791,7 +855,7 @@ public class MainActivity extends Activity {
         }
     }
 
-    /** 调大字幕：1 = 位置（上下左右移动字），2 = 大小（上下放大缩小，左右框窄宽）；确定切换，返回结束 */
+    /** 調大字幕：1 = 位置（上下左右移動字），2 = 大小（上下放大縮小，左右框窄寬）；確定切換，返回結束 */
     private void startAdjust(int mode) {
         adjustMode = mode;
         if (adjustView == null) {
@@ -808,8 +872,8 @@ public class MainActivity extends Activity {
             root.addView(adjustView, lp);
         }
         adjustView.setText(mode == 1
-                ? "调整位置：▲▼◀▶ 移动大字幕里的字　｜　确定 = 改调大小　｜　返回 = 完成"
-                : "调整大小：▲▼ 放大缩小　◀▶ 框变窄变宽　｜　确定 = 改调位置　｜　返回 = 完成");
+                ? "調整位置：▲▼◀▶ 移動大字幕裡的字　｜　確定 = 改調大小　｜　返回 = 完成"
+                : "調整大小：▲▼ 放大縮小　◀▶ 框變窄變寬　｜　確定 = 改調位置　｜　返回 = 完成");
         adjustView.setVisibility(View.VISIBLE);
         adjustView.bringToFront();
     }
@@ -817,7 +881,7 @@ public class MainActivity extends Activity {
     private void stopAdjust() {
         adjustMode = 0;
         if (adjustView != null) adjustView.setVisibility(View.GONE);
-        Toast.makeText(this, "大字幕设定已记住", Toast.LENGTH_SHORT).show();
+        Toast.makeText(this, "大字幕設定已記住", Toast.LENGTH_SHORT).show();
     }
 
     private boolean handleAdjustKey(KeyEvent e) {
@@ -853,7 +917,7 @@ public class MainActivity extends Activity {
         return true;
     }
 
-    // ---------- 数字 5：画面下方显示即时画质，每 2 秒更新，15 秒后自动关 ----------
+    // ---------- 數字 5：畫面下方顯示即時畫質，每 2 秒更新，15 秒後自動關 ----------
 
     private TextView infoView;
     private long infoUntil = 0;
@@ -895,18 +959,18 @@ public class MainActivity extends Activity {
                 hideInfo();
                 return;
             }
-            final String hb = "心跳报告：" + Heartbeat.lastResult;
+            final String hb = "播放情況報告：" + Heartbeat.lastResult + "\n" + HdmiWatcher.statusText(MainActivity.this);
             if (inBackup) {
-                infoView.setText("目前播放：备用影片（直播网络太慢或中断，每 3 分钟会再试）\n" + hb);
+                infoView.setText("目前播放：備用影片（直播網路太慢或中斷，每 3 分鐘會再試）\n" + hb);
             } else if (fallback) {
-                infoView.setText("目前播放：YouTube 网页模式（看不到画质）\n" + hb);
+                infoView.setText("目前播放：YouTube 網頁模式（看不到畫質）\n" + hb);
             } else {
                 web.evaluateJavascript("qualityInfo()", new ValueCallback<String>() {
                     @Override
                     public void onReceiveValue(String v) {
-                        if (v == null || v.length() < 2 || "null".equals(v)) v = "\"目前画质：侦测中\"";
+                        if (v == null || v.length() < 2 || "null".equals(v)) v = "\"目前畫質：偵測中\"";
                         try {
-                            v = new org.json.JSONArray("[" + v + "]").getString(0);   // 正确解开中文和换行
+                            v = new org.json.JSONArray("[" + v + "]").getString(0);   // 正確解開中文和換行
                         } catch (Exception ex) {
                             v = v.substring(1, v.length() - 1).replace("\\n", "\n");
                         }
@@ -918,39 +982,39 @@ public class MainActivity extends Activity {
         }
     };
 
-    // ---------- 画面上的说明（数字 0 / 9） ----------
+    // ---------- 畫面上的說明（數字 0 / 9） ----------
 
     static final int HELP_KEYS = 0;
     static final int HELP_INSTALL = 1;
     private TextView helpView;
 
     static final String HELP_KEYS_TEXT =
-            "遥控器操作说明（防误触：平常按键都不起作用）\n\n"
-            + "长按「确定」约 1 秒（或选单键）　叫出功能选单\n\n"
-            + "在功能选单里：\n"
-            + "上 / 下　　　选择项目\n"
-            + "确定　　　　执行\n"
-            + "左 / 右　　　调抗蓝光级数\n"
-            + "返回　　　　关闭选单\n\n"
-            + "调大字幕位置 / 大小时：上下左右调整，确定切换位置 / 大小，返回完成\n\n"
-            + "选单里有：大字幕开关、调位置、调大小、抗蓝光、画质与心跳、\n"
-            + "HDMI 自动切换、说明、设为开机主页、回到电视主页\n\n"
-            + "音量、电源照常使用；遥控器的「主页」键也会回到电视主页\n\n"
-            + "（按任意键关闭）";
+            "遙控器操作說明（防誤觸：平常按鍵都不起作用）\n\n"
+            + "長按「確定」約 1 秒（或選單鍵）　叫出功能選單\n\n"
+            + "在功能選單裡：\n"
+            + "上 / 下　　　選擇項目\n"
+            + "確定　　　　執行\n"
+            + "左 / 右　　　調抗藍光比例\n"
+            + "返回　　　　關閉選單\n\n"
+            + "調大字幕位置 / 大小時：上下左右調整，確定切換位置 / 大小，返回完成\n\n"
+            + "選單裡有：大字幕開關、調位置、調大小、抗藍光、播放情況報告、最高畫質、\n"
+            + "HDMI 自動切換、說明、設定開機主頁、回到電視主頁、恢復原來的設定\n\n"
+            + "音量、電源照常使用；遙控器的「主頁」鍵也會回到電視主頁\n\n"
+            + "（按任意鍵關閉）";
 
     static final String HELP_INSTALL_TEXT =
-            "安装与设定说明\n\n"
-            + "1. 新版 APK 复制到 U 盘，用文件管理器点它安装。\n"
-            + "　 已装旧版：直接覆盖安装，不要先卸载。\n"
-            + "2. 第一次打开：截取画面询问 → 勾「不要再显示」→「立即开始」；\n"
-            + "　 存取文件询问 → 按「允许」。\n"
-            + "3. 电视管家 → 自启动管理：允许「无上师电视台」，开机就会自动播放。\n"
-            + "4. 备用影片：U 盘或电视内部建 LiveTV 文件夹，放 mp4，断网时自动播放。\n"
-            + "5. 心跳报告：check.txt（一行 hc-ping.com 网址）放 LiveTV 文件夹，\n"
-            + "　 或 Android/data/com.example.livetv/files。长按确定 → 功能选单 →「显示画质与心跳报告」查看状态。\n"
-            + "6. 注意：不要按「系统复位」、工厂菜单的 SHIPPING INIT / BOARD INIT。\n\n"
-            + "完整说明请看「安装与操作说明」PDF。\n"
-            + "（按任意键关闭）";
+            "安裝與設定說明\n\n"
+            + "1. 新版 APK 複製到隨身碟，用檔案管理器點它安裝。\n"
+            + "　 已裝舊版：直接覆蓋安裝，不要先解除安裝。\n"
+            + "2. 第一次開啟：擷取畫面詢問 → 勾「不要再顯示」→「立即開始」；\n"
+            + "　 存取檔案詢問 → 按「允許」。\n"
+            + "3. 電視管家 → 自啟動管理：允許「無上師電視台」，開機就會自動播放。\n"
+            + "4. 備用影片：隨身碟或電視內部建 LiveTV 資料夾，放 mp4，斷網時自動播放。\n"
+            + "5. 播放情況報告：check.txt（一行 hc-ping.com 網址）放 LiveTV 資料夾，\n"
+            + "　 或 Android/data/com.example.livetv/files。長按確定 → 功能選單 →「顯示播放情況報告」檢視狀態。\n"
+            + "6. 注意：不要按「系統復位」、工廠選單的 SHIPPING INIT / BOARD INIT。\n\n"
+            + "完整說明請看「安裝與操作說明」PDF。\n"
+            + "（按任意鍵關閉）";
 
     private final Runnable autoHideHelp = new Runnable() {
         @Override
@@ -976,7 +1040,7 @@ public class MainActivity extends Activity {
         helpView.setVisibility(View.VISIBLE);
         helpView.bringToFront();
         handler.removeCallbacks(autoHideHelp);
-        handler.postDelayed(autoHideHelp, 60000);   // 一分钟没按键自动关掉
+        handler.postDelayed(autoHideHelp, 60000);   // 一分鐘沒按鍵自動關掉
     }
 
     private void hideHelp() {
@@ -984,10 +1048,10 @@ public class MainActivity extends Activity {
         if (helpView != null) helpView.setVisibility(View.GONE);
     }
 
-    // ---------- 抗蓝光 ----------
+    // ---------- 抗藍光 ----------
 
     static final int BLUE_MAX = 5;
-    /** 每一级的琥珀色滤镜浓度（0 = 关闭） */
+    /** 每一級的琥珀色濾鏡濃度（0 = 關閉） */
     static final int[] BLUE_ALPHA = {0, 26, 46, 66, 88, 110};
     private View blueFilter;
     private int blueLevel = 0;
@@ -1003,7 +1067,7 @@ public class MainActivity extends Activity {
         restack();
     }
 
-    /** 叠放顺序：直播 / 备用影片 → 抗蓝光滤镜 → 大字幕框 */
+    /** 疊放順序：直播 / 備用影片 → 抗藍光濾鏡 → 大字幕框 */
     private void restack() {
         if (blueFilter != null) blueFilter.bringToFront();
         if (mirror != null) mirror.view().bringToFront();
@@ -1017,24 +1081,23 @@ public class MainActivity extends Activity {
         blueLevel = Math.max(0, Math.min(BLUE_MAX, blueLevel + d));
         getPreferences(MODE_PRIVATE).edit().putInt("blue", blueLevel).apply();
         applyBlue();
-        Toast.makeText(this, blueLevel == 0 ? "抗蓝光：关闭（按 6 打开）"
-                : "抗蓝光：" + blueLevel + " / " + BLUE_MAX + "（4 减弱，6 增强）", Toast.LENGTH_SHORT).show();
+        Toast.makeText(this, "抗藍光比例：" + bluePct(), Toast.LENGTH_SHORT).show();
     }
 
     /**
-     * 截图放大模式：放大框在最左边，如果框的右边盖到原本的繁体字幕，
-     * 框会截到自己，字就会消失或重复。这里检查会不会盖到。
+     * 截圖放大模式：放大框在最左邊，如果框的右邊蓋到原本的繁體字幕，
+     * 框會截到自己，字就會消失或重複。這裡檢查會不會蓋到。
      */
     private boolean panelCoversSource(float s, float x, float w) {
         if (!useMirror()) return false;
         return w * s > x - 0.003f;
     }
 
-    /** 旧设定若已经盖住原本的字幕（字会消失），自动缩小到刚好不盖到 */
+    /** 舊設定若已經蓋住原本的字幕（字會消失），自動縮小到剛好不蓋到 */
     private void autoFit() {
         if (!panelCoversSource(magScale, magX, magW)) return;
         float room = magX - 0.003f;
-        if (room < 0.01f) {   // 字幕位置太靠左，框再窄也放不下：把位置往右调
+        if (room < 0.01f) {   // 字幕位置太靠左，框再窄也放不下：把位置往右調
             magX = 0.02f;
             room = magX - 0.003f;
         }
@@ -1049,11 +1112,11 @@ public class MainActivity extends Activity {
     }
 
     private void tooBigToast() {
-        Toast.makeText(this, "再调会盖住原本的字幕（字会消失），已到极限。\n要更大请先在「调整大小」按左键把框调窄",
+        Toast.makeText(this, "再調會蓋住原本的字幕（字會消失），已到極限。\n要更大請先在「調整大小」按左鍵把框調窄",
                 Toast.LENGTH_LONG).show();
     }
 
-    /** 上下键调整字幕放大倍数（1.0～3.0），左右键微调对准位置 */
+    /** 上下鍵調整字幕放大倍數（1.0～3.0），左右鍵微調對準位置 */
     private void changeMag(float dScale, float dX) {
         if (!magOn) return;
         magScale = Math.round((magScale + dScale) * 10f) / 10f;
@@ -1075,7 +1138,7 @@ public class MainActivity extends Activity {
                 Toast.LENGTH_SHORT).show();
     }
 
-    /** 调整放大框的宽度 */
+    /** 調整放大框的寬度 */
     private void changeMagWidth(float d) {
         if (!magOn) return;
         magW = Math.round((magW + d) * 1000f) / 1000f;
@@ -1088,10 +1151,10 @@ public class MainActivity extends Activity {
         }
         getPreferences(MODE_PRIVATE).edit().putFloat("mw3", magW).apply();
         refreshMag();
-        Toast.makeText(this, "框宽度 " + Math.round(magW * 1000) / 10f + "%", Toast.LENGTH_SHORT).show();
+        Toast.makeText(this, "框寬度 " + Math.round(magW * 1000) / 10f + "%", Toast.LENGTH_SHORT).show();
     }
 
-    /** 调整放大框里的字上下位置 */
+    /** 調整放大框裡的字上下位置 */
     private void changeMagY(float d) {
         if (!magOn) return;
         magY = Math.round((magY + d) * 100f) / 100f;
@@ -1102,12 +1165,12 @@ public class MainActivity extends Activity {
         Toast.makeText(this, "上下位置 " + Math.round(magY * 100) + "%", Toast.LENGTH_SHORT).show();
     }
 
-    /** 确定键：开 / 关左边的字幕放大镜 */
+    /** 確定鍵：開 / 關左邊的字幕放大鏡 */
     private void toggleMag() {
         magOn = !magOn;
-        if (magOn) mirrorDenied = false;   // 重新打开时，再问一次截图权限
+        if (magOn) mirrorDenied = false;   // 重新開啟時，再問一次截圖權限
         getPreferences(MODE_PRIVATE).edit().putBoolean("magOn3", magOn).apply();
-        Toast.makeText(this, magOn ? "字幕放大：开" : "字幕放大：关", Toast.LENGTH_SHORT).show();
+        Toast.makeText(this, magOn ? "字幕放大：開" : "字幕放大：關", Toast.LENGTH_SHORT).show();
         if (!magOn) {
             mirror.stop();
             mirror.hide(web);
@@ -1121,7 +1184,7 @@ public class MainActivity extends Activity {
         return mirrorMode && !mirrorDenied;
     }
 
-    /** 依目前设定重新排版放大框 */
+    /** 依目前設定重新排版放大框 */
     private void refreshMag() {
         if (!magOn || inBackup) return;
         if (useMirror()) {
@@ -1142,10 +1205,10 @@ public class MainActivity extends Activity {
             refreshMag();
             return;
         }
-        if (requestingCapture) return;   // 已经在等授权了
+        if (requestingCapture) return;   // 已經在等授權了
         try {
             requestingCapture = true;
-            if (android.os.Build.VERSION.SDK_INT < 34) CaptureService.start(this);   // Android 10～13：先开好
+            if (android.os.Build.VERSION.SDK_INT < 34) CaptureService.start(this);   // Android 10～13：先開好
             startActivityForResult(mirror.captureIntent(), REQ_CAPTURE);
         } catch (Exception e) {
             requestingCapture = false;
@@ -1166,7 +1229,7 @@ public class MainActivity extends Activity {
         }
         final int rc = resultCode;
         if (android.os.Build.VERSION.SDK_INT >= 29) {
-            // Android 10 以上：等「截取画面」前台服务准备好再开始
+            // Android 10 以上：等「擷取畫面」前臺服務準備好再開始
             CaptureService.start(this);
             handler.postDelayed(new Runnable() {
                 int tries = 0;
@@ -1191,13 +1254,13 @@ public class MainActivity extends Activity {
     private void captureFailed() {
         mirrorDenied = true;
         mirror.hide(web);
-        Toast.makeText(this, "没有允许截取画面，暂时不显示大字幕。\n长按确定 → 功能选单 → 大字幕关再开，可以再问一次。",
+        Toast.makeText(this, "沒有允許擷取畫面，暫時不顯示大字幕。\n長按確定 → 功能選單 → 大字幕關再開，可以再問一次。",
                 Toast.LENGTH_LONG).show();
     }
 
-    // ---------- 备用影片 ----------
+    // ---------- 備用影片 ----------
 
-    /** 每 5 秒检查：直播停住太久就切到备用影片 */
+    /** 每 5 秒檢查：直播停住太久就切到備用影片 */
     private final Runnable stallCheck = new Runnable() {
         @Override
         public void run() {
@@ -1209,13 +1272,13 @@ public class MainActivity extends Activity {
         }
     };
 
-    /** 切到备用影片；找不到影片就回传 false */
+    /** 切到備用影片；找不到影片就回傳 false */
     private boolean enterBackup() {
         if (inBackup) return true;
         if (backup.refresh() == 0) {
             if (!warnedNoBackup) {
                 warnedNoBackup = true;
-                Toast.makeText(this, "直播停住了，但 U 盘里找不到「LiveTV」文件夹的备用影片", Toast.LENGTH_LONG).show();
+                Toast.makeText(this, "直播停住了，但隨身碟裡找不到「LiveTV」資料夾的備用影片", Toast.LENGTH_LONG).show();
             }
             return false;
         }
@@ -1224,15 +1287,15 @@ public class MainActivity extends Activity {
         trialLive = false;
         handler.removeCallbacks(reloadTask);
         web.loadUrl("about:blank");
-        mirror.hide(web);           // 备用影片不需要大字幕框
+        mirror.hide(web);           // 備用影片不需要大字幕框
         backup.start();
-        Toast.makeText(this, "直播讯号不稳，改播备用影片", Toast.LENGTH_LONG).show();
+        Toast.makeText(this, "直播訊號不穩，改播備用影片", Toast.LENGTH_LONG).show();
         handler.removeCallbacks(tryLive);
         handler.postDelayed(tryLive, RETRY_LIVE_EVERY_MS);
         return true;
     }
 
-    /** 在备用影片后面偷偷（静音）试播直播 */
+    /** 在備用影片後面偷偷（靜音）試播直播 */
     private final Runnable tryLive = new Runnable() {
         @Override
         public void run() {
@@ -1256,7 +1319,7 @@ public class MainActivity extends Activity {
         }
     };
 
-    /** 直播恢复：关掉备用影片，打开声音，恢复大字幕 */
+    /** 直播恢復：關掉備用影片，開啟聲音，恢復大字幕 */
     private void exitBackup() {
         inBackup = false;
         nowBackup = false;
@@ -1266,12 +1329,12 @@ public class MainActivity extends Activity {
         backup.stop();
         web.evaluateJavascript("goLive()", null);
         lastPlaying = SystemClock.elapsedRealtime();
-        Toast.makeText(this, "直播恢复了", Toast.LENGTH_SHORT).show();
+        Toast.makeText(this, "直播恢復了", Toast.LENGTH_SHORT).show();
         startMirrorIfNeeded();
         refreshMag();
     }
 
-    /** 第一次使用时，要读 U 盘影片的权限（只问一次） */
+    /** 第一次使用時，要讀隨身碟影片的權限（只問一次） */
     private void askStorageOnce() {
         if (askedPerm || android.os.Build.VERSION.SDK_INT < 23) return;
         askedPerm = true;
@@ -1288,7 +1351,7 @@ public class MainActivity extends Activity {
         requestingPerm = false;
     }
 
-    /** 返回键连按两次（2 秒内）：退出，回到电视原本的主页 */
+    /** 返回鍵連按兩次（2 秒內）：退出，回到電視原本的主頁 */
     private void onBackTap() {
         long now = SystemClock.elapsedRealtime();
         if (now - firstBackTap < 2000) {
@@ -1296,11 +1359,11 @@ public class MainActivity extends Activity {
             exitToTvHome();
         } else {
             firstBackTap = now;
-            Toast.makeText(this, "再按一次返回键，回到电视主页", Toast.LENGTH_SHORT).show();
+            Toast.makeText(this, "再按一次返回鍵，回到電視主頁", Toast.LENGTH_SHORT).show();
         }
     }
 
-    /** 退出到电视原本的主页，并暂停「自动拉回」，直到下次开机或待机唤醒 */
+    /** 退出到電視原本的主頁，並暫停「自動拉回」，直到下次開機或待機喚醒 */
     private void exitToTvHome() {
         userExited = true;
         Intent h = new Intent(Intent.ACTION_MAIN);

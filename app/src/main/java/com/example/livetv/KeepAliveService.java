@@ -14,8 +14,8 @@ import android.os.IBinder;
 import android.os.Looper;
 
 /**
- * 在背景常驻：电视从待机唤醒（屏幕亮起）时，自动把播放画面叫回来。
- * 很多电视按电源键只是进入待机，不会真正重新开机，所以收不到开机广播。
+ * 在背景常駐：電視從待機喚醒（螢幕亮起）時，自動把播放畫面叫回來。
+ * 很多電視按電源鍵只是進入待機，不會真正重新開機，所以收不到開機廣播。
  */
 public class KeepAliveService extends Service {
 
@@ -25,8 +25,8 @@ public class KeepAliveService extends Service {
     private final BroadcastReceiver screenOn = new BroadcastReceiver() {
         @Override
         public void onReceive(Context context, Intent intent) {
-            MainActivity.userExited = false;   // 待机唤醒：恢复自动播放
-            guard(60000);   // 屏幕亮起后 1 分钟内，确保播放画面在最前面
+            MainActivity.userExited = false;   // 待機喚醒：恢復自動播放
+            guard(60000);   // 螢幕亮起後 1 分鐘內，確保播放畫面在最前面
         }
     };
 
@@ -34,8 +34,8 @@ public class KeepAliveService extends Service {
     private Heartbeat heartbeat;
     private HdmiWatcher hdmi;
 
-    /** 在接下来一段时间内，每 5 秒检查一次：播放画面不在最前面就把它叫回来。
-     *  因为有些电视开机后，系统主页会比我们晚出现，把播放画面盖住。 */
+    /** 在接下來一段時間內，每 5 秒檢查一次：播放畫面不在最前面就把它叫回來。
+     *  因為有些電視開機後，系統主頁會比我們晚出現，把播放畫面蓋住。 */
     private void guard(long durationMs) {
         guardUntil = android.os.SystemClock.elapsedRealtime() + durationMs;
         handler.removeCallbacks(guardTask);
@@ -52,7 +52,7 @@ public class KeepAliveService extends Service {
         }
     };
 
-    /** V-20：每 30 秒看一次有没有插着 U 盘，有 LiveTV 文件夹就自动复制到电视 */
+    /** V-20：每 30 秒看一次有沒有插著隨身碟，有 LiveTV 資料夾就自動複製到電視 */
     private final Runnable usbCheck = new Runnable() {
         @Override
         public void run() {
@@ -95,13 +95,13 @@ public class KeepAliveService extends Service {
         Notification.Builder b;
         if (Build.VERSION.SDK_INT >= 26) {
             NotificationManager nm = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
-            nm.createNotificationChannel(new NotificationChannel(CHANNEL, "自动播放", NotificationManager.IMPORTANCE_MIN));
+            nm.createNotificationChannel(new NotificationChannel(CHANNEL, "自動播放", NotificationManager.IMPORTANCE_MIN));
             b = new Notification.Builder(this, CHANNEL);
         } else {
             b = new Notification.Builder(this);
         }
-        Notification n = b.setContentTitle("无上师电视台")
-                .setContentText("自动播放待命中")
+        Notification n = b.setContentTitle("無上師電視台")
+                .setContentText("自動播放待命中")
                 .setSmallIcon(R.drawable.ic_tv)
                 .build();
         startForeground(1, n);
@@ -111,19 +111,19 @@ public class KeepAliveService extends Service {
         f.addAction(Intent.ACTION_USER_PRESENT);
         registerReceiver(screenOn, f);
 
-        heartbeat = new Heartbeat(this);   // V-16 心跳报告
+        heartbeat = new Heartbeat(this);   // V-16 心跳報告
         heartbeat.start();
-        hdmi = new HdmiWatcher(this);   // V-22 HDMI 自动切换
+        hdmi = new HdmiWatcher(this);   // V-22 HDMI 自動切換
         hdmi.start();
-        handler.postDelayed(usbCheck, 15000);   // V-20 U 盘自动复制
+        handler.postDelayed(usbCheck, 15000);   // V-20 隨身碟自動複製
     }
 
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
         if (intent != null && intent.getBooleanExtra("boot", false)) {
-            guard(180000);   // 开机后 3 分钟内，确保播放画面在最前面
+            guard(180000);   // 開機後 3 分鐘內，確保播放畫面在最前面
         }
-        return START_STICKY;   // 被系统关掉后会自动重启
+        return START_STICKY;   // 被系統關掉後會自動重啟
     }
 
     @Override

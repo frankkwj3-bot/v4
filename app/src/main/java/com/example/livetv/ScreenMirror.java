@@ -16,11 +16,11 @@ import android.view.View;
 import android.widget.FrameLayout;
 
 /**
- * 参考 V10.exe 的做法：截取电视画面上「繁体字幕那一块」，放大显示在左边。
- * 只播一路直播，所以字幕跟画面永远同步，也比较省网络和内存。
+ * 參考 V10.exe 的做法：擷取電視畫面上「繁體字幕那一塊」，放大顯示在左邊。
+ * 只播一路直播，所以字幕跟畫面永遠同步，也比較省網路和記憶體。
  *
- * 版面：直播画面保持全屏，放大框盖在最左边的空白处（跟 V10.exe 一样），
- * 只要放大框的宽度不超过字幕的位置，就不会出现「镜中镜」。
+ * 版面：直播畫面保持全屏，放大框蓋在最左邊的空白處（跟 V10.exe 一樣），
+ * 只要放大框的寬度不超過字幕的位置，就不會出現「鏡中鏡」。
  */
 public class ScreenMirror implements TextureView.SurfaceTextureListener {
 
@@ -44,7 +44,7 @@ public class ScreenMirror implements TextureView.SurfaceTextureListener {
         root.addView(view, new FrameLayout.LayoutParams(1, FrameLayout.LayoutParams.MATCH_PARENT));
     }
 
-    /** 抗蓝光滤镜要放在放大框下面，免得框里的字被染两次色 */
+    /** 抗藍光濾鏡要放在放大框下面，免得框裡的字被染兩次色 */
     View view() {
         return view;
     }
@@ -101,15 +101,15 @@ public class ScreenMirror implements TextureView.SurfaceTextureListener {
         projection = null;
     }
 
-    /** 隐藏放大框，直播画面恢复全屏 */
+    /** 隱藏放大框，直播畫面恢復全屏 */
     void hide(View web) {
         view.setVisibility(View.GONE);
         setLeftMargin(web, 0);
     }
 
     /**
-     * s = 放大倍数，x0 = 字幕在影片中的左边位置，w = 框的宽度，y0 = 上方裁掉多少
-     * （都是「影片宽 / 高」的比例，跟双播放器模式的设定共用）
+     * s = 放大倍數，x0 = 字幕在影片中的左邊位置，w = 框的寬度，y0 = 上方裁掉多少
+     * （都是「影片寬 / 高」的比例，跟雙播放器模式的設定共用）
      */
     void layout(View web, float s, float x0, float w, float y0) {
         int pw = Math.max(1, Math.round(w * s * W));
@@ -117,9 +117,9 @@ public class ScreenMirror implements TextureView.SurfaceTextureListener {
         lp.width = pw;
         view.setLayoutParams(lp);
         view.setVisibility(View.VISIBLE);
-        setLeftMargin(web, 0);   // 直播画面全屏，不缩小
+        setLeftMargin(web, 0);   // 直播畫面全屏，不縮小
 
-        // 全屏直播画面，保持 16:9 置中
+        // 全屏直播畫面，保持 16:9 置中
         float vw = W;
         float vh = Math.min(H, vw * 9f / 16f);
         float oy = (H - vh) / 2f;
@@ -131,7 +131,7 @@ public class ScreenMirror implements TextureView.SurfaceTextureListener {
         m.postTranslate(-sx * s, -sy * s);
         view.setTransform(m);
         view.invalidate();
-        // 保险：排版完成后再确认一次画布大小
+        // 保險：排版完成後再確認一次畫布大小
         view.post(new Runnable() {
             @Override
             public void run() {
@@ -161,8 +161,8 @@ public class ScreenMirror implements TextureView.SurfaceTextureListener {
 
     @Override
     public void onSurfaceTextureSizeChanged(SurfaceTexture st, int w, int h) {
-        // 框的宽度一改，TextureView 会把画布缩成框的大小，截到的整个画面就被挤扁、
-        // 对不到字幕（看起来像没有字）。这里把画布改回整个画面的大小。
+        // 框的寬度一改，TextureView 會把畫布縮成框的大小，截到的整個畫面就被擠扁、
+        // 對不到字幕（看起來像沒有字）。這裡把畫布改回整個畫面的大小。
         try {
             st.setDefaultBufferSize(W, H);
         } catch (Exception ignored) {

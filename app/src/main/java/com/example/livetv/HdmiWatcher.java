@@ -16,16 +16,17 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * V-22：HDMI 有讯号进来时，自动切到 HDMI 画面；HDMI 讯号没了，自动回到直播。
+ * V-22：HDMI 有訊號進來時，自動切到 HDMI 畫面；HDMI 訊號沒了，自動回到直播。
  *
- * 用 Android 电视的「电视输入框架」(TvInputManager) 看各个 HDMI 输入的状态：
- *   CONNECTED = 有讯号 / 外接设备开着；STANDBY 或 DISCONNECTED = 没讯号。
- * 每台电视回报的准确度不同（有些只要插着线就算 CONNECTED），所以可以在功能选单里关掉。
+ * 用 Android 電視的「電視輸入框架」(TvInputManager) 看各個 HDMI 輸入的狀態：
+ *   CONNECTED = 有訊號 / 外接裝置開著；STANDBY 或 DISCONNECTED = 沒訊號。
+ * 每臺電視回報的準確度不同（有些只要插著線就算 CONNECTED），所以可以在功能選單裡關掉。
  */
 class HdmiWatcher {
 
     static volatile boolean active = false;        // 目前正在看 HDMI
     static volatile String activeName = "";
+    static volatile String lastError = null;     // 上次自動切換失敗的原因（顯示在播放情況報告）
     static final String PREF = "hdmi";
 
     private final Context ctx;
@@ -48,7 +49,7 @@ class HdmiWatcher {
         if (!on) active = false;
     }
 
-    /** 这台电视有没有 HDMI 输入可以监看 */
+    /** 這臺電視有沒有 HDMI 輸入可以監看 */
     static boolean supported(Context c) {
         if (Build.VERSION.SDK_INT < 21) return false;
         try {
@@ -58,6 +59,39 @@ class HdmiWatcher {
         } catch (Throwable ignored) {
         }
         return false;
+    }
+
+    /** 給「播放情況報告」用：列出每個 HDMI 的狀態，方便判斷這台電視能不能自動切換 */
+    static String statusText(Context c) {
+        if (!enabled(c)) return "HDMI 自動切換：關";
+        StringBuilder b = new StringBuilder("HDMI：");
+        try {
+            TvInputManager t = (TvInputManager) c.getSystemService(Context.TV_INPUT_SERVICE);
+            int n = 0;
+            if (t != null) {
+                for (TvInputInfo i : t.getTvInputList()) {
+                    if (!isHdmi(i)) continue;
+                    if (n++ > 0) b.append("、");
+                    CharSequence l = i.loadLabel(c);
+                    b.append(l == null ? "HDMI" : l).append(" ");
+                    String st;
+                    try {
+                        int v = t.getInputState(i.getId());
+                        st = v == TvInputManager.INPUT_STATE_CONNECTED ? "有訊號"
+                                : v == TvInputManager.INPUT_STATE_CONNECTED_STANDBY ? "待機" : "沒訊號";
+                    } catch (Throwable e) {
+                        st = "狀態不明";
+                    }
+                    b.append(st);
+                }
+            }
+            if (n == 0) return "HDMI：這台電視不回報 HDMI 狀態，無法自動切換";
+        } catch (Throwable e) {
+            return "HDMI：這台電視不回報 HDMI 狀態，無法自動切換";
+        }
+        if (active) b.append("（正在播 HDMI）");
+        if (lastError != null) b.append("\n上次自動切換失敗：").append(lastError);
+        return b.toString();
     }
 
     private static boolean isHdmi(TvInputInfo i) {
@@ -81,7 +115,7 @@ class HdmiWatcher {
             }, h);
         } catch (Throwable ignored) {
         }
-        h.postDelayed(poll, 20000);   // 开机 20 秒后开始看（等电视稳定）
+        h.postDelayed(poll, 20000);   // 開機 20 秒後開始看（等電視穩定）
     }
 
     void stop() {
@@ -122,9 +156,10 @@ class HdmiWatcher {
             boolean wasOn = prev != null && prev == TvInputManager.INPUT_STATE_CONNECTED;
 
             if (on && !wasOn && activeId == null) {
-                switchTo(i);                      // 新的 HDMI 讯号来了
+                switchTo(i);                      // 新的 HDMI 訊號來了
             } else if (!on && id.equals(activeId)) {
-                backToLive();                     // 正在看的 HDMI 讯号没了
+                if (active) backToLive();          // 正在看的 HDMI 訊號沒了
+                else activeId = null;              // 之前切換失敗的那個，訊號沒了就清掉
             }
         }
     }
@@ -136,12 +171,20 @@ class HdmiWatcher {
             it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_NO_USER_ACTION);
             CharSequence label = i.loadLabel(ctx);
             activeName = label == null ? "HDMI" : label.toString();
+            if (it.resolveActivity(ctx.getPackageManager()) == null) {
+                lastError = "這台電視沒有接受切換 HDMI 的程式";
+                toast("HDMI 有訊號，但這台電視不接受自動切換，請用遙控器切換訊號源");
+                activeId = i.getId();   // 記住，免得一直重試；訊號沒了再清掉
+                return;
+            }
             activeId = i.getId();
             active = true;
             ctx.startActivity(it);
-            toast("HDMI 有讯号，切换到 " + activeName + "（HDMI 关掉后会自动回到直播）");
+            lastError = null;
+            toast("HDMI 有訊號，切換到 " + activeName + "（HDMI 關掉後會自動回到直播）");
         } catch (Throwable e) {
-            activeId = null;
+            lastError = "切換失敗（" + e.getClass().getSimpleName() + "）";
+            activeId = i.getId();
             active = false;
         }
     }
@@ -149,7 +192,7 @@ class HdmiWatcher {
     private void backToLive() {
         activeId = null;
         active = false;
-        toast("HDMI 讯号没了，回到无上师电视台直播");
+        toast("HDMI 訊號沒了，回到無上師電視台直播");
         KeepAliveService.launch(ctx);
     }
 
