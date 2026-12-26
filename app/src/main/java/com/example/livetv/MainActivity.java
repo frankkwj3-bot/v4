@@ -584,6 +584,17 @@ public class MainActivity extends Activity {
                     okLongFired = true;
                     showMenu();
                 } else if (e.getAction() == KeyEvent.ACTION_UP) {
+                    if (userPaused) togglePause();   // V-41 暫停中：短按確定 = 繼續播放
+                    else lockHint();
+                }
+                return true;
+            // V-41 暫停中：左右鍵 = 後退 / 前進（平常不起作用，避免誤觸）
+            case KeyEvent.KEYCODE_DPAD_LEFT:
+            case KeyEvent.KEYCODE_DPAD_RIGHT:
+                if (userPaused) {
+                    if (e.getAction() == KeyEvent.ACTION_DOWN)   // 按住會連續後退 / 前進
+                        seekBy(k == KeyEvent.KEYCODE_DPAD_RIGHT ? SEEK_SEC : -SEEK_SEC);
+                } else if (e.getAction() == KeyEvent.ACTION_UP) {
                     lockHint();
                 }
                 return true;
@@ -703,10 +714,17 @@ public class MainActivity extends Activity {
             menuView = new TextView(this);
             menuView.setTextColor(Color.WHITE);
             menuView.setBackgroundColor(Color.argb(230, 10, 20, 40));
-            menuView.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 22);
-            menuView.setLineSpacing(0f, 1.25f);
+            // V-42：依螢幕高度縮放字級，讓全部項目一次顯示完，不會被切掉
+            int lines = M_COUNT + 3;
+            int padV = Math.round(getResources().getDisplayMetrics().density * 14);
+            float avail = getResources().getDisplayMetrics().heightPixels * 0.94f - padV * 2;
+            float px = Math.min(avail / (lines * 1.18f * 1.25f),
+                    android.util.TypedValue.applyDimension(android.util.TypedValue.COMPLEX_UNIT_SP, 22,
+                            getResources().getDisplayMetrics()));
+            menuView.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, px);
+            menuView.setLineSpacing(0f, 1.18f);
             int pad = Math.round(getResources().getDisplayMetrics().density * 28);
-            menuView.setPadding(pad, pad, pad, pad);
+            menuView.setPadding(pad, padV, pad, padV);
             menuView.setFocusable(false);
             FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(-2, -2, android.view.Gravity.CENTER);
             root.addView(menuView, lp);
@@ -803,7 +821,7 @@ public class MainActivity extends Activity {
                 int pad = Math.round(getResources().getDisplayMetrics().density * 12);
                 pauseView.setPadding(pad * 2, pad, pad * 2, pad);
                 pauseView.setFocusable(false);
-                pauseView.setText("❚❚ 暫停中　再按「播放 / 暫停」鍵，或長按確定 → 選單 →「繼續播放」\n（30 分鐘後自動繼續播放）");
+                pauseView.setText("❚❚ 暫停中　◀ ▶ 後退 / 前進 " + SEEK_SEC + " 秒　｜　確定 或「播放 / 暫停」鍵 = 繼續播放\n（30 分鐘後自動繼續播放）");
                 FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(-2, -2,
                         android.view.Gravity.TOP | android.view.Gravity.CENTER_HORIZONTAL);
                 lp.topMargin = pad * 2;
@@ -814,7 +832,7 @@ public class MainActivity extends Activity {
             handler.postDelayed(autoResume, AUTO_RESUME_MS);
         } else {
             if (pauseView != null) pauseView.setVisibility(View.GONE);
-            Toast.makeText(this, "繼續播放（跳到直播最新畫面）", Toast.LENGTH_SHORT).show();
+            Toast.makeText(this, "繼續播放", Toast.LENGTH_SHORT).show();
         }
     }
 
@@ -860,14 +878,20 @@ public class MainActivity extends Activity {
         int k = e.getKeyCode();
         if (k == KeyEvent.KEYCODE_VOLUME_UP || k == KeyEvent.KEYCODE_VOLUME_DOWN
                 || k == KeyEvent.KEYCODE_VOLUME_MUTE || k == KeyEvent.KEYCODE_POWER) return false;
-        if (e.getAction() != KeyEvent.ACTION_UP) return true;
+        // V-42：方向鍵按下就動，按住會連續跳（長按快速移動）；其他鍵放開才執行
+        boolean arrow = k == KeyEvent.KEYCODE_DPAD_UP || k == KeyEvent.KEYCODE_DPAD_DOWN
+                || k == KeyEvent.KEYCODE_DPAD_LEFT || k == KeyEvent.KEYCODE_DPAD_RIGHT;
+        if (arrow ? e.getAction() != KeyEvent.ACTION_DOWN : e.getAction() != KeyEvent.ACTION_UP) return true;
+        boolean held = e.getRepeatCount() > 0;
         handler.removeCallbacks(autoHideMenu);
         handler.postDelayed(autoHideMenu, 60000);
         switch (k) {
             case KeyEvent.KEYCODE_DPAD_UP:
+                if (held && menuIdx == 0) break;              // 按住時到頂就停，不繞回最下面
                 menuIdx = (menuIdx + M_COUNT - 1) % M_COUNT;
                 break;
             case KeyEvent.KEYCODE_DPAD_DOWN:
+                if (held && menuIdx == M_COUNT - 1) break;    // 按住時到底就停
                 menuIdx = (menuIdx + 1) % M_COUNT;
                 break;
             case KeyEvent.KEYCODE_DPAD_LEFT:
@@ -999,7 +1023,9 @@ public class MainActivity extends Activity {
         int k = e.getKeyCode();
         if (k == KeyEvent.KEYCODE_VOLUME_UP || k == KeyEvent.KEYCODE_VOLUME_DOWN
                 || k == KeyEvent.KEYCODE_VOLUME_MUTE || k == KeyEvent.KEYCODE_POWER) return false;
-        if (e.getAction() != KeyEvent.ACTION_UP) return true;
+        boolean arrow = k == KeyEvent.KEYCODE_DPAD_UP || k == KeyEvent.KEYCODE_DPAD_DOWN
+                || k == KeyEvent.KEYCODE_DPAD_LEFT || k == KeyEvent.KEYCODE_DPAD_RIGHT;
+        if (arrow ? e.getAction() != KeyEvent.ACTION_DOWN : e.getAction() != KeyEvent.ACTION_UP) return true;
         switch (k) {
             case KeyEvent.KEYCODE_DPAD_UP:
                 if (adjustMode == 1) changeMagY(0.01f); else changeMag(0.1f, 0f);

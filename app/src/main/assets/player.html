@@ -28,7 +28,7 @@
   // 把播放器做成真正的 1920×1080，再縮小貼滿畫面，YouTube 就會在網速夠時給 1080p。
   var HQ = __HQ__;
   // V-38 使用者按的暫停：暫停時不要自動繼續；繼續時跳到直播最新畫面
-  var USER_PAUSED = false;
+  var USER_PAUSED = false, PAUSE_SEEKED = false;
   // V-40 前進 / 後退：回傳離直播最新畫面還差幾秒（-1 = 不能跳）
   function seekBy(sec) {
     try {
@@ -37,15 +37,19 @@
       if (t > d - 2) t = d;
       if (t < 0) t = 0;
       player.seekTo(t, true);
-      if (!USER_PAUSED) player.playVideo();
+      if (USER_PAUSED) PAUSE_SEEKED = true; else player.playVideo();
       return Math.round(d - t);
     } catch (e) { return -1; }
   }
   function userPause(p) {
     USER_PAUSED = p;
     try {
-      if (p) { player.pauseVideo(); }
-      else { player.seekTo(player.getDuration(), true); player.playVideo(); }
+      if (p) { PAUSE_SEEKED = false; player.pauseVideo(); }
+      else {
+        // 暫停中有後退 / 前進過：從那裡接著播；沒有：跳回直播最新畫面
+        if (!PAUSE_SEEKED) player.seekTo(player.getDuration(), true);
+        player.playVideo();
+      }
     } catch (e) {}
   }
   function fitHQ() {
