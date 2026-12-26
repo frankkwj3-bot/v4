@@ -269,7 +269,6 @@ public class MainActivity extends Activity {
         }
     }
 
-    @Override
     /** 用户按了遥控器的「主页」键（Sony 的 HOME）：回到电视主页，暂停自动拉回，直到下次开机或待机唤醒 */
     @Override
     protected void onUserLeaveHint() {
