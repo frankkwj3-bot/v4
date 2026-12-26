@@ -71,10 +71,10 @@
     } catch (e) { st = '载入中'; }
     var name = Q_NAME[q] || (q === 'unknown' || q === '?' ? '侦测中' : q);
     var low = (q in Q_NAME) && !GOOD_Q[q];
-    return '目前画质：' + name + '（' + st + '）' + (low ? '  ⚠ 低于 480p' : '')
+    return '画质设定：最高 ' + (HQ ? '1080p' : '720p') + '，最低 480p（低于 90 秒改播备用影片）'
+      + '\n目前画质：' + name + '（' + st + '）' + (low ? '  ⚠ 低于 480p' : '')
       + '\n电视萤幕大小：' + Math.round(window.innerWidth * (window.devicePixelRatio || 1)) + '×'
-      + Math.round(window.innerHeight * (window.devicePixelRatio || 1))
-      + '　最高 ' + (HQ ? '1080p' : '720p') + '，最低 480p（低于 90 秒改播备用影片）';
+      + Math.round(window.innerHeight * (window.devicePixelRatio || 1));
   }
   function askHD(p) { try { p.setPlaybackQuality('hd1080'); } catch (e) {} }
 
