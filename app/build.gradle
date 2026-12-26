@@ -10,8 +10,12 @@ android {
         applicationId 'com.example.livetv'
         minSdk 21
         targetSdk 34
-        versionCode 37
-        versionName 'V-29'
+        versionCode 40
+        versionName 'V-32'
+        // 改版时间：GitHub 编译当时（台湾时间），显示在功能选单
+        def fmt = new java.text.SimpleDateFormat('yyyy-MM-dd HH:mm')
+        fmt.setTimeZone(java.util.TimeZone.getTimeZone('Asia/Taipei'))
+        resValue 'string', 'build_date', fmt.format(new Date())
     }
 
     // 固定签名：以后每次编译的 APK 都能直接覆盖安装

@@ -660,11 +660,31 @@ public class MainActivity extends Activity {
     }
 
     private void drawMenu() {
-        StringBuilder b = new StringBuilder("功能选单　（上下选择，确定执行，返回关闭）\n\n");
+        StringBuilder b = new StringBuilder("功能选单　（上下选择，确定执行，返回关闭）\n");
+        b.append("目前版本：").append(appVersion()).append("　改版时间：").append(buildDate()).append("\n\n");
         for (int i = 0; i < M_COUNT; i++) {
             b.append(i == menuIdx ? "▶ " : "　 ").append(menuLabel(i)).append("\n");
         }
         menuView.setText(b.toString());
+    }
+
+    /** 目前安装的版本，例如 V-30 */
+    private String appVersion() {
+        try {
+            return getPackageManager().getPackageInfo(getPackageName(), 0).versionName;
+        } catch (Exception e) {
+            return "?";
+        }
+    }
+
+    /** 改版日期（编译当天），由 build.gradle 自动写入 */
+    private String buildDate() {
+        try {
+            int id = getResources().getIdentifier("build_date", "string", getPackageName());
+            return id == 0 ? "?" : getString(id);
+        } catch (Exception e) {
+            return "?";
+        }
     }
 
     private void hideMenu() {
