@@ -27,6 +27,15 @@
   // V-25 最高畫質 1080p：電視的網頁畫面只有 1280×720 時，YouTube 只肯給到 720p。
   // 把播放器做成真正的 1920×1080，再縮小貼滿畫面，YouTube 就會在網速夠時給 1080p。
   var HQ = __HQ__;
+  // V-38 使用者按的暫停：暫停時不要自動繼續；繼續時跳到直播最新畫面
+  var USER_PAUSED = false;
+  function userPause(p) {
+    USER_PAUSED = p;
+    try {
+      if (p) { player.pauseVideo(); }
+      else { player.seekTo(player.getDuration(), true); player.playVideo(); }
+    } catch (e) {}
+  }
   function fitHQ() {
     var f = document.getElementById('yt');
     var W = window.innerWidth, H = window.innerHeight;
@@ -109,7 +118,7 @@
 
   function kick() {
     // 若有聲自動播放被擋，先靜音播放再開啟聲音
-    if (!playing && player && !TRIAL) {
+    if (!playing && player && !TRIAL && !USER_PAUSED) {
       try {
         player.mute(); player.playVideo();
         setTimeout(function () { try { player.unMute(); player.setVolume(100); } catch (e) {} }, 1500);
@@ -131,7 +140,7 @@
           // 試播時先不報「播放中」，等畫質夠好（下方每 5 秒檢查）才報
           if (!(TRIAL && e.data === 1)) report('state', e.data);
           if (e.data === 1) setTimeout(syncMag, 2000);   // 主畫面緩衝完，馬上對齊一次
-          if (e.data === 2 || e.data === 5) setTimeout(function () { player.playVideo(); }, 2000); // 被暫停就繼續播
+          if ((e.data === 2 || e.data === 5) && !USER_PAUSED) setTimeout(function () { if (!USER_PAUSED) player.playVideo(); }, 2000); // 被暫停就繼續播（使用者按的暫停除外）
         },
         onError: function (e) { report('error', e.data); }
       }

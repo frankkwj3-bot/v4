@@ -108,6 +108,7 @@ class Heartbeat {
         PowerManager pm = (PowerManager) ctx.getSystemService(Context.POWER_SERVICE);
         boolean screenOn = pm == null || pm.isInteractive();
         if (!screenOn) return new String[]{"fail", "電視待機（螢幕關閉）"};
+        if (MainActivity.userPaused) return new String[]{"ok", "有人按了暫停（30 分鐘內會自動繼續播放）"};
         if (HdmiWatcher.active) return new String[]{"ok", "正在播放 HDMI 外接畫面（" + HdmiWatcher.activeName + "）"};
         if (MainActivity.nowBackup) return new String[]{"fail", "直播中斷，正在播放備用影片"};
         if (!MainActivity.visible) {

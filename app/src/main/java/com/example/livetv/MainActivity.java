@@ -92,6 +92,7 @@ public class MainActivity extends Activity {
 
     /** 使用者用返回鍵主動退出了（暫停自動拉回） */
     static volatile boolean userExited = false;
+    static volatile boolean userPaused = false;   // V-38：有人按了暫停
 
     private int backTaps = 0;
     private long firstBackTap = 0;
@@ -403,6 +404,11 @@ public class MainActivity extends Activity {
 
     private void loadPlayer() {
         handler.removeCallbacks(reloadTask);
+        if (userPaused) {   // 重新載入就等於繼續播放
+            userPaused = false;
+            handler.removeCallbacks(autoResume);
+            if (pauseView != null) pauseView.setVisibility(View.GONE);
+        }
         lastPlaying = SystemClock.elapsedRealtime();
         if (embedFails >= 2) {
             loadFallback();
@@ -467,7 +473,9 @@ public class MainActivity extends Activity {
                 handler.postDelayed(this, CHECK_EVERY_MS);
                 return;
             }
-            if (!fallback) {
+            if (userPaused) {
+                lastPlaying = SystemClock.elapsedRealtime();
+            } else if (!fallback) {
                 if (SystemClock.elapsedRealtime() - lastPlaying > STALL_LIMIT_MS) {
                     embedFails++;
                     loadPlayer();
@@ -581,6 +589,15 @@ public class MainActivity extends Activity {
             case KeyEvent.KEYCODE_MENU:
                 if (e.getAction() == KeyEvent.ACTION_UP) showMenu();
                 return true;
+            // V-38：遙控器的「播放 / 暫停」鍵：按一次暫停，再按一次繼續
+            case KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE:
+            case KeyEvent.KEYCODE_MEDIA_PAUSE:
+            case KeyEvent.KEYCODE_MEDIA_PLAY:
+                if (e.getAction() == KeyEvent.ACTION_UP) {
+                    if (k == KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE
+                            || (k == KeyEvent.KEYCODE_MEDIA_PAUSE) != userPaused) togglePause();
+                }
+                return true;
             default:
                 if (e.getAction() == KeyEvent.ACTION_UP) lockHint();
                 return true;   // 其他按鍵全部忽略
@@ -639,11 +656,12 @@ public class MainActivity extends Activity {
     private int menuIdx = 0;
     private int adjustMode = 0;          // 0 = 沒有；1 = 調位置；2 = 調大小
     private boolean okLongFired = false;
-    static final int M_MAG = 0, M_POS = 1, M_SIZE = 2, M_BLUE = 3, M_INFO = 4, M_HQ = 5, M_HDMI = 6,
-            M_KEYS = 7, M_INSTALL = 8, M_HOME = 9, M_TVHOME = 10, M_RESET = 11, M_CLOSE = 12, M_COUNT = 13;
+    static final int M_PAUSE = 0, M_MAG = 1, M_POS = 2, M_SIZE = 3, M_BLUE = 4, M_INFO = 5, M_HQ = 6, M_HDMI = 7,
+            M_KEYS = 8, M_INSTALL = 9, M_HOME = 10, M_TVHOME = 11, M_RESET = 12, M_CLOSE = 13, M_COUNT = 14;
 
     private String menuLabel(int i) {
         switch (i) {
+            case M_PAUSE: return userPaused ? "繼續播放（目前暫停中）" : "暫停播放";
             case M_MAG: return "大字幕：" + (magOn ? "開（確定 = 關）" : "關（確定 = 開）");
             case M_POS: return "調整大字幕位置（上下左右移動字）";
             case M_SIZE: return "調整大字幕大小（放大縮小、框寬窄）";
@@ -722,6 +740,50 @@ public class MainActivity extends Activity {
 
     private long resetArmedUntil = 0;
 
+    // ---------- V-38 暫停 / 繼續播放 ----------
+    static final long AUTO_RESUME_MS = 30 * 60 * 1000L;   // 暫停 30 分鐘沒人管，自動繼續播放
+    private TextView pauseView;
+
+    private void togglePause() {
+        if (!userPaused && (inBackup || fallback)) {
+            Toast.makeText(this, "目前在播備用影片 / 網頁模式，不能暫停", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        userPaused = !userPaused;
+        web.evaluateJavascript("userPause(" + userPaused + ")", null);
+        lastPlaying = SystemClock.elapsedRealtime();
+        handler.removeCallbacks(autoResume);
+        if (userPaused) {
+            if (pauseView == null) {
+                pauseView = new TextView(this);
+                pauseView.setTextColor(Color.WHITE);
+                pauseView.setBackgroundColor(Color.argb(200, 0, 0, 0));
+                pauseView.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 22);
+                int pad = Math.round(getResources().getDisplayMetrics().density * 12);
+                pauseView.setPadding(pad * 2, pad, pad * 2, pad);
+                pauseView.setFocusable(false);
+                pauseView.setText("❚❚ 暫停中　再按「播放 / 暫停」鍵，或長按確定 → 選單 →「繼續播放」\n（30 分鐘後自動繼續播放）");
+                FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(-2, -2,
+                        android.view.Gravity.TOP | android.view.Gravity.CENTER_HORIZONTAL);
+                lp.topMargin = pad * 2;
+                root.addView(pauseView, lp);
+            }
+            pauseView.setVisibility(View.VISIBLE);
+            pauseView.bringToFront();
+            handler.postDelayed(autoResume, AUTO_RESUME_MS);
+        } else {
+            if (pauseView != null) pauseView.setVisibility(View.GONE);
+            Toast.makeText(this, "繼續播放（跳到直播最新畫面）", Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    private final Runnable autoResume = new Runnable() {
+        @Override
+        public void run() {
+            if (userPaused) togglePause();
+        }
+    };
+
     /**
      * 恢復原來的設定：大字幕開、位置大小回到預設、抗藍光關、最高畫質回到自動、HDMI 自動切換開。
      * 不會動到：播放情況報告的網址（check.txt）、開機自動播放、截圖權限、備用影片。
@@ -789,6 +851,10 @@ public class MainActivity extends Activity {
 
     private void menuSelect() {
         switch (menuIdx) {
+            case M_PAUSE:
+                hideMenu();
+                togglePause();
+                break;
             case M_MAG:
                 toggleMag();
                 drawMenu();
@@ -959,7 +1025,9 @@ public class MainActivity extends Activity {
                 hideInfo();
                 return;
             }
-            final String hb = "播放情況報告：" + Heartbeat.lastResult + "\n" + HdmiWatcher.statusText(MainActivity.this);
+            final String hb = "播放情況報告：" + Heartbeat.lastResult + "\n" + HdmiWatcher.statusText(MainActivity.this)
+                    + "\n大字幕：放大 " + magScale + " 倍｜位置 " + Math.round(magX * 1000) / 10f
+                    + "%｜框寬 " + Math.round(magW * 1000) / 10f + "%｜上下 " + Math.round(magY * 100) + "%";
             if (inBackup) {
                 infoView.setText("目前播放：備用影片（直播網路太慢或中斷，每 3 分鐘會再試）\n" + hb);
             } else if (fallback) {
@@ -990,14 +1058,15 @@ public class MainActivity extends Activity {
 
     static final String HELP_KEYS_TEXT =
             "遙控器操作說明（防誤觸：平常按鍵都不起作用）\n\n"
-            + "長按「確定」約 1 秒（或選單鍵）　叫出功能選單\n\n"
+            + "長按「確定」約 1 秒（或選單鍵）　叫出功能選單\n"
+            + "「播放 / 暫停」鍵　　　　　　　　暫停，再按一次繼續播放\n\n"
             + "在功能選單裡：\n"
             + "上 / 下　　　選擇項目\n"
             + "確定　　　　執行\n"
             + "左 / 右　　　調抗藍光比例\n"
             + "返回　　　　關閉選單\n\n"
             + "調大字幕位置 / 大小時：上下左右調整，確定切換位置 / 大小，返回完成\n\n"
-            + "選單裡有：大字幕開關、調位置、調大小、抗藍光、播放情況報告、最高畫質、\n"
+            + "選單裡有：暫停 / 繼續播放、大字幕開關、調位置、調大小、抗藍光、播放情況報告、最高畫質、\n"
             + "HDMI 自動切換、說明、設定開機主頁、回到電視主頁、恢復原來的設定\n\n"
             + "音量、電源照常使用；遙控器的「主頁」鍵也會回到電視主頁\n\n"
             + "（按任意鍵關閉）";
@@ -1264,6 +1333,7 @@ public class MainActivity extends Activity {
     private final Runnable stallCheck = new Runnable() {
         @Override
         public void run() {
+            if (userPaused) lastPlaying = SystemClock.elapsedRealtime();   // 暫停中不算卡住
             if (!inBackup && !fallback
                     && SystemClock.elapsedRealtime() - lastPlaying > STALL_TO_BACKUP_MS) {
                 enterBackup();
