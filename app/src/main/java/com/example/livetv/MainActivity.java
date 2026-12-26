@@ -37,10 +37,11 @@ public class MainActivity extends Activity {
 
     /** 左邊「放大鏡」：只把最左邊那行繁體中文字幕放大，直播畫面本身大小不變。
      *  遙控器：上/下 = 字幕大小，左/右 = 對準字幕位置，確定 = 開/關放大鏡。會自動記住。 */
-    static final float DEFAULT_MAG_SCALE = 1.8f;   // 放大倍數
+    // V-39 預設值：照 2026-12-26 在電視上調好的位置（放大 2.1 倍｜位置 7.5%｜框寬 3.4%｜上下 4%）
+    static final float DEFAULT_MAG_SCALE = 2.1f;   // 放大倍數
     static final float DEFAULT_MAG_W = 0.034f;     // 框的寬度：只框住繁體那一行
     static final float DEFAULT_MAG_Y = 0.04f;      // 往上裁掉多少（越小，字越往下）
-    static final float DEFAULT_MAG_X = 0.08f;      // 繁體字幕在畫面左邊的位置（畫面寬度的比例）
+    static final float DEFAULT_MAG_X = 0.075f;     // 繁體字幕在畫面左邊的位置（畫面寬度的比例）
     // =================================================
 
     static final String ORIGIN = "https://livetv.local";
@@ -589,6 +590,17 @@ public class MainActivity extends Activity {
             case KeyEvent.KEYCODE_MENU:
                 if (e.getAction() == KeyEvent.ACTION_UP) showMenu();
                 return true;
+            // V-40：遙控器的「倒轉 / 快轉」鍵：後退 / 前進
+            case KeyEvent.KEYCODE_MEDIA_REWIND:
+            case KeyEvent.KEYCODE_MEDIA_SKIP_BACKWARD:
+            case KeyEvent.KEYCODE_MEDIA_STEP_BACKWARD:
+                if (e.getAction() == KeyEvent.ACTION_UP) seekBy(-SEEK_SEC);
+                return true;
+            case KeyEvent.KEYCODE_MEDIA_FAST_FORWARD:
+            case KeyEvent.KEYCODE_MEDIA_SKIP_FORWARD:
+            case KeyEvent.KEYCODE_MEDIA_STEP_FORWARD:
+                if (e.getAction() == KeyEvent.ACTION_UP) seekBy(SEEK_SEC);
+                return true;
             // V-38：遙控器的「播放 / 暫停」鍵：按一次暫停，再按一次繼續
             case KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE:
             case KeyEvent.KEYCODE_MEDIA_PAUSE:
@@ -656,12 +668,13 @@ public class MainActivity extends Activity {
     private int menuIdx = 0;
     private int adjustMode = 0;          // 0 = 沒有；1 = 調位置；2 = 調大小
     private boolean okLongFired = false;
-    static final int M_PAUSE = 0, M_MAG = 1, M_POS = 2, M_SIZE = 3, M_BLUE = 4, M_INFO = 5, M_HQ = 6, M_HDMI = 7,
-            M_KEYS = 8, M_INSTALL = 9, M_HOME = 10, M_TVHOME = 11, M_RESET = 12, M_CLOSE = 13, M_COUNT = 14;
+    static final int M_PAUSE = 0, M_SEEK = 1, M_MAG = 2, M_POS = 3, M_SIZE = 4, M_BLUE = 5, M_INFO = 6, M_HQ = 7, M_HDMI = 8,
+            M_KEYS = 9, M_INSTALL = 10, M_HOME = 11, M_TVHOME = 12, M_RESET = 13, M_CLOSE = 14, M_COUNT = 15;
 
     private String menuLabel(int i) {
         switch (i) {
             case M_PAUSE: return userPaused ? "繼續播放（目前暫停中）" : "暫停播放";
+            case M_SEEK: return "後退 / 前進 " + SEEK_SEC + " 秒　◀ ▶（確定 = 回到直播最新畫面）";
             case M_MAG: return "大字幕：" + (magOn ? "開（確定 = 關）" : "關（確定 = 開）");
             case M_POS: return "調整大字幕位置（上下左右移動字）";
             case M_SIZE: return "調整大字幕大小（放大縮小、框寬窄）";
@@ -739,6 +752,34 @@ public class MainActivity extends Activity {
     }
 
     private long resetArmedUntil = 0;
+
+    // ---------- V-40 後退 / 前進 ----------
+    static final int SEEK_SEC = 10;   // 每按一次跳 10 秒
+
+    private void seekBy(int sec) {
+        if (inBackup || fallback) {
+            Toast.makeText(this, "目前在播備用影片 / 網頁模式，不能後退或前進", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        lastPlaying = SystemClock.elapsedRealtime();
+        web.evaluateJavascript("seekBy(" + sec + ")", new ValueCallback<String>() {
+            @Override
+            public void onReceiveValue(String v) {
+                int behind;
+                try {
+                    behind = (int) Math.round(Double.parseDouble(v));
+                } catch (Exception e) {
+                    behind = -1;
+                }
+                String msg;
+                if (behind < 0) msg = "這個直播目前不能後退或前進";
+                else if (behind <= 2) msg = "已經是直播最新畫面";
+                else if (behind < 60) msg = "比直播最新畫面慢 " + behind + " 秒";
+                else msg = "比直播最新畫面慢 " + (behind / 60) + " 分 " + (behind % 60) + " 秒";
+                Toast.makeText(MainActivity.this, msg, Toast.LENGTH_SHORT).show();
+            }
+        });
+    }
 
     // ---------- V-38 暫停 / 繼續播放 ----------
     static final long AUTO_RESUME_MS = 30 * 60 * 1000L;   // 暫停 30 分鐘沒人管，自動繼續播放
@@ -832,6 +873,7 @@ public class MainActivity extends Activity {
             case KeyEvent.KEYCODE_DPAD_LEFT:
             case KeyEvent.KEYCODE_DPAD_RIGHT:
                 if (menuIdx == M_BLUE) changeBlue(k == KeyEvent.KEYCODE_DPAD_RIGHT ? 1 : -1);
+                if (menuIdx == M_SEEK) seekBy(k == KeyEvent.KEYCODE_DPAD_RIGHT ? SEEK_SEC : -SEEK_SEC);
                 break;
             case KeyEvent.KEYCODE_DPAD_CENTER:
             case KeyEvent.KEYCODE_ENTER:
@@ -854,6 +896,9 @@ public class MainActivity extends Activity {
             case M_PAUSE:
                 hideMenu();
                 togglePause();
+                break;
+            case M_SEEK:
+                seekBy(24 * 3600);   // 跳到直播最新畫面
                 break;
             case M_MAG:
                 toggleMag();
@@ -1059,14 +1104,15 @@ public class MainActivity extends Activity {
     static final String HELP_KEYS_TEXT =
             "遙控器操作說明（防誤觸：平常按鍵都不起作用）\n\n"
             + "長按「確定」約 1 秒（或選單鍵）　叫出功能選單\n"
-            + "「播放 / 暫停」鍵　　　　　　　　暫停，再按一次繼續播放\n\n"
+            + "「播放 / 暫停」鍵　　　　　　　　暫停，再按一次繼續播放\n"
+            + "「倒轉 / 快轉」鍵　　　　　　　　後退 / 前進 10 秒\n\n"
             + "在功能選單裡：\n"
             + "上 / 下　　　選擇項目\n"
             + "確定　　　　執行\n"
             + "左 / 右　　　調抗藍光比例\n"
             + "返回　　　　關閉選單\n\n"
             + "調大字幕位置 / 大小時：上下左右調整，確定切換位置 / 大小，返回完成\n\n"
-            + "選單裡有：暫停 / 繼續播放、大字幕開關、調位置、調大小、抗藍光、播放情況報告、最高畫質、\n"
+            + "選單裡有：暫停 / 繼續播放、後退 / 前進、大字幕開關、調位置、調大小、抗藍光、播放情況報告、最高畫質、\n"
             + "HDMI 自動切換、說明、設定開機主頁、回到電視主頁、恢復原來的設定\n\n"
             + "音量、電源照常使用；遙控器的「主頁」鍵也會回到電視主頁\n\n"
             + "（按任意鍵關閉）";
