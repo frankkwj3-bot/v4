@@ -48,6 +48,52 @@ public class MainActivity extends Activity {
     static final float DEFAULT_EN_H = 0.045f;      // 擷取高度（大約一行）
     float enX, enY, enW, enH;
     boolean enOn;
+
+    // V-51 選擇要放大的語言
+    // 左邊直排：繁體、簡體、日文、韓文，每一排相隔約畫面寬 3.3%
+    static final String[] MAG_LANGS = {"繁體中文", "簡體中文", "日文", "韓文"};
+    static final float MAG_LANG_STEP = 0.033f;
+    int magLang;
+    // 下方橫排：左欄、右欄各約 11 行，每行高約 3.7%；右欄在左欄右邊約 41.5%
+    static final int EN_ROWS = 11;
+    static final float EN_LINE_H = 0.037f;
+    static final float EN_COL_STEP = 0.415f;
+    static final String[] EN_HINT_L = {"英文", "德文", "法文", "西班牙文", "葡萄牙文", "印尼文",
+            "烏克蘭文", "保加利亞文", "泰盧固文", "旁遮普文", "泰文"};
+    static final String[] EN_HINT_R = {"越南文", "印尼 / 馬來文", "匈牙利文", "波蘭文", "羅馬尼亞文",
+            "義大利 / 捷克文", "蒙古文", "俄文", "印地文", "波斯文", "阿拉伯文"};
+    int enLine;   // 0～10 左欄第 1～11 行，11～21 右欄第 1～11 行
+
+    String enLineName() {
+        int col = enLine / EN_ROWS, row = enLine % EN_ROWS;
+        return (col == 0 ? "左欄" : "右欄") + "第 " + (row + 1) + " 行（通常是"
+                + (col == 0 ? EN_HINT_L[row] : EN_HINT_R[row]) + "）";
+    }
+
+    /** 左右鍵 / 確定：換左邊要放大的直排語言（位置跟著平移，已調好的對準保留） */
+    private void stepMagLang(int d) {
+        int n = (magLang + d + MAG_LANGS.length) % MAG_LANGS.length;
+        magX = Math.round((magX + (n - magLang) * MAG_LANG_STEP) * 1000f) / 1000f;
+        magLang = n;
+        getPreferences(MODE_PRIVATE).edit().putInt("magLang", magLang).putFloat("mx3", magX).apply();
+        refreshMag();
+        Toast.makeText(this, "左邊放大：" + MAG_LANGS[magLang], Toast.LENGTH_SHORT).show();
+    }
+
+    /** 左右鍵 / 確定：換下方要放大的那一行 */
+    private void stepEnLine(int d) {
+        int total = EN_ROWS * 2;
+        int n = (enLine + d + total) % total;
+        int oc = enLine / EN_ROWS, orow = enLine % EN_ROWS;
+        int nc = n / EN_ROWS, nrow = n % EN_ROWS;
+        enX = clamp(Math.round((enX + (nc - oc) * EN_COL_STEP) * 1000f) / 1000f, 0f, 0.9f);
+        enY = clamp(Math.round((enY + (nrow - orow) * EN_LINE_H) * 1000f) / 1000f, 0f, 0.95f);
+        enLine = n;
+        getPreferences(MODE_PRIVATE).edit().putInt("enLine", enLine)
+                .putFloat("ex1", enX).putFloat("ey1", enY).apply();
+        refreshMag();
+        Toast.makeText(this, "下方放大：" + enLineName(), Toast.LENGTH_SHORT).show();
+    }
     static final float DEFAULT_MAG_X = 0.075f;     // 繁體字幕在畫面左邊的位置（畫面寬度的比例）
     // =================================================
 
@@ -141,6 +187,8 @@ public class MainActivity extends Activity {
         enY = getPreferences(MODE_PRIVATE).getFloat("ey1", DEFAULT_EN_Y);
         enW = getPreferences(MODE_PRIVATE).getFloat("ew1", DEFAULT_EN_W);
         enH = getPreferences(MODE_PRIVATE).getFloat("eh1", DEFAULT_EN_H);
+        magLang = getPreferences(MODE_PRIVATE).getInt("magLang", 0);
+        enLine = getPreferences(MODE_PRIVATE).getInt("enLine", 0);
         setupWebView();
         showWebViewVersion();
         handler.postDelayed(new Runnable() {
@@ -691,18 +739,20 @@ public class MainActivity extends Activity {
     private int menuIdx = 0;
     private int adjustMode = 0;          // 0 = 沒有；1 = 調位置；2 = 調大小
     private boolean okLongFired = false;
-    static final int M_PAUSE = 0, M_SEEK = 1, M_MAG = 2, M_POS = 3, M_SIZE = 4,
-            M_EN = 5, M_EN_POS = 6, M_EN_SIZE = 7,
-            M_BLUE = 8, M_INFO = 9, M_HQ = 10, M_HDMI = 11,
-            M_KEYS = 12, M_INSTALL = 13, M_HOME = 14, M_TVHOME = 15, M_RESET = 16, M_CLOSE = 17, M_COUNT = 18;
+    static final int M_PAUSE = 0, M_SEEK = 1, M_MAG = 2, M_MAG_LANG = 3, M_POS = 4, M_SIZE = 5,
+            M_EN = 6, M_EN_LANG = 7, M_EN_POS = 8, M_EN_SIZE = 9,
+            M_BLUE = 10, M_INFO = 11, M_HQ = 12, M_HDMI = 13,
+            M_KEYS = 14, M_INSTALL = 15, M_HOME = 16, M_TVHOME = 17, M_RESET = 18, M_CLOSE = 19, M_COUNT = 20;
 
     private String menuLabel(int i) {
         switch (i) {
             case M_PAUSE: return userPaused ? "繼續播放（目前暫停中）" : "暫停播放";
             case M_SEEK: return "後退 / 前進 " + SEEK_SEC + " 秒　◀ ▶（確定 = 回到直播最新畫面）";
-            case M_EN: return "下方英文放大：" + (enOn ? "開（確定 = 關）" : "關（確定 = 開）");
-            case M_EN_POS: return "調整英文放大位置（上下左右移動）";
-            case M_EN_SIZE: return "調整英文放大範圍（框高矮、寬窄）";
+            case M_MAG_LANG: return "左邊放大哪一排：" + MAG_LANGS[magLang] + "　◀ ▶ 換";
+            case M_EN: return "下方外文放大：" + (enOn ? "開（確定 = 關）" : "關（確定 = 開）");
+            case M_EN_LANG: return "下方放大哪一行：" + enLineName() + "　◀ ▶ 換";
+            case M_EN_POS: return "調整下方放大位置（上下左右移動）";
+            case M_EN_SIZE: return "調整下方放大範圍（框高矮、寬窄）";
             case M_MAG: return "大字幕：" + (magOn ? "開（確定 = 關）" : "關（確定 = 開）");
             case M_POS: return "調整大字幕位置（上下左右移動字）";
             case M_SIZE: return "調整大字幕大小（放大縮小、框寬窄）";
@@ -868,7 +918,8 @@ public class MainActivity extends Activity {
         getPreferences(MODE_PRIVATE).edit()
                 .remove("ms3").remove("mx3").remove("mw3").remove("my3")
                 .remove("magOn3").remove("blue")
-                .remove("enOn1").remove("ex1").remove("ey1").remove("ew1").remove("eh1").apply();
+                .remove("enOn1").remove("ex1").remove("ey1").remove("ew1").remove("eh1")
+                .remove("magLang").remove("enLine").apply();
         getSharedPreferences("hq", MODE_PRIVATE).edit().clear().apply();
         HdmiWatcher.setEnabled(this, true);
         Toast.makeText(this, "已恢復原來的設定，重新載入中…", Toast.LENGTH_LONG).show();
@@ -916,6 +967,8 @@ public class MainActivity extends Activity {
             case KeyEvent.KEYCODE_DPAD_RIGHT:
                 if (menuIdx == M_BLUE) changeBlue(k == KeyEvent.KEYCODE_DPAD_RIGHT ? 1 : -1);
                 if (menuIdx == M_SEEK) seekBy(k == KeyEvent.KEYCODE_DPAD_RIGHT ? SEEK_SEC : -SEEK_SEC);
+                if (menuIdx == M_MAG_LANG) stepMagLang(k == KeyEvent.KEYCODE_DPAD_RIGHT ? 1 : -1);
+                if (menuIdx == M_EN_LANG) stepEnLine(k == KeyEvent.KEYCODE_DPAD_RIGHT ? 1 : -1);
                 break;
             case KeyEvent.KEYCODE_DPAD_CENTER:
             case KeyEvent.KEYCODE_ENTER:
@@ -941,6 +994,16 @@ public class MainActivity extends Activity {
                 break;
             case M_SEEK:
                 seekBy(24 * 3600);   // 跳到直播最新畫面
+                break;
+            case M_MAG_LANG:
+                if (!magOn) toggleMag();
+                stepMagLang(1);
+                drawMenu();
+                break;
+            case M_EN_LANG:
+                if (!enOn) toggleEn();
+                stepEnLine(1);
+                drawMenu();
                 break;
             case M_EN:
                 toggleEn();
@@ -1038,8 +1101,8 @@ public class MainActivity extends Activity {
         String t;
         if (mode == 1) t = "調整位置：▲▼◀▶ 移動大字幕裡的字　｜　確定 = 改調大小　｜　返回 = 完成";
         else if (mode == 2) t = "調整大小：▲▼ 放大縮小　◀▶ 框變窄變寬　｜　確定 = 改調位置　｜　返回 = 完成";
-        else if (mode == 3) t = "英文放大位置：▲▼◀▶ 移動，讓英文那一行在框中間　｜　確定 = 改調範圍　｜　返回 = 完成";
-        else t = "英文放大範圍：▲▼ 框變高 / 變矮　◀▶ 框變窄 / 變寬　｜　確定 = 改調位置　｜　返回 = 完成";
+        else if (mode == 3) t = "下方放大位置：▲▼◀▶ 移動，讓要看的那一行在框中間　｜　確定 = 改調範圍　｜　返回 = 完成";
+        else t = "下方放大範圍：▲▼ 框變高 / 變矮　◀▶ 框變窄 / 變寬　｜　確定 = 改調位置　｜　返回 = 完成";
         adjustView.setText(t);
         adjustView.setVisibility(View.VISIBLE);
         adjustView.bringToFront();
@@ -1140,7 +1203,8 @@ public class MainActivity extends Activity {
             final String hb = "播放情況報告：" + Heartbeat.lastResult + "\n" + HdmiWatcher.statusText(MainActivity.this)
                     + "\n大字幕：放大 " + magScale + " 倍｜位置 " + Math.round(magX * 1000) / 10f
                     + "%｜框寬 " + Math.round(magW * 1000) / 10f + "%｜上下 " + Math.round(magY * 100) + "%"
-                    + "\n英文放大：" + (enOn ? "開" : "關") + "｜左 " + pct(enX) + "｜上 " + pct(enY)
+                    + "\n左邊放大：" + MAG_LANGS[magLang] + "｜下方放大：" + (enOn ? enLineName() : "關")
+                    + "\n下方框：左 " + pct(enX) + "｜上 " + pct(enY)
                     + "｜寬 " + pct(enW) + "｜高 " + pct(enH);
             if (inBackup) {
                 infoView.setText("目前播放：備用影片（直播網路太慢或中斷，每 3 分鐘會再試）\n" + hb);
@@ -1181,7 +1245,7 @@ public class MainActivity extends Activity {
             + "左 / 右　　　調抗藍光比例\n"
             + "返回　　　　關閉選單\n\n"
             + "調大字幕位置 / 大小時：上下左右調整，確定切換位置 / 大小，返回完成\n\n"
-            + "選單裡有：暫停 / 繼續播放、後退 / 前進、大字幕開關、下方英文放大、調位置、調大小、抗藍光、播放情況報告、最高畫質、\n"
+            + "選單裡有：暫停 / 繼續播放、後退 / 前進、大字幕開關、選語言（左邊直排、下方哪一行）、下方外文放大、調位置、調大小、抗藍光、播放情況報告、最高畫質、\n"
             + "HDMI 自動切換、說明、設定開機主頁、回到電視主頁、恢復原來的設定\n\n"
             + "音量、電源照常使用；遙控器的「主頁」鍵也會回到電視主頁\n\n"
             + "（按任意鍵關閉）";
@@ -1358,14 +1422,14 @@ public class MainActivity extends Activity {
         enOn = !enOn;
         getPreferences(MODE_PRIVATE).edit().putBoolean("enOn1", enOn).apply();
         if (enOn && !magOn) {
-            Toast.makeText(this, "下方英文放大：開（要先開大字幕才看得到）", Toast.LENGTH_LONG).show();
+            Toast.makeText(this, "下方外文放大：開（要先開大字幕才看得到）", Toast.LENGTH_LONG).show();
         } else {
-            Toast.makeText(this, enOn ? "下方英文放大：開" : "下方英文放大：關", Toast.LENGTH_SHORT).show();
+            Toast.makeText(this, enOn ? "下方外文放大：開" : "下方外文放大：關", Toast.LENGTH_SHORT).show();
         }
         if (!enOn && mirror != null) mirror.hideEn();
         refreshMag();
         if (enOn && mirror != null && mirror.enFailed) {
-            Toast.makeText(this, "這台電視不能同時放大兩個地方，英文放大無法使用", Toast.LENGTH_LONG).show();
+            Toast.makeText(this, "這台電視不能同時放大兩個地方，下方放大無法使用", Toast.LENGTH_LONG).show();
         }
     }
 
@@ -1378,7 +1442,7 @@ public class MainActivity extends Activity {
         getPreferences(MODE_PRIVATE).edit().putFloat("ex1", enX).putFloat("ey1", enY)
                 .putFloat("ew1", enW).putFloat("eh1", enH).apply();
         refreshMag();
-        Toast.makeText(this, "英文框：左 " + pct(enX) + "　上 " + pct(enY) + "　寬 " + pct(enW) + "　高 " + pct(enH),
+        Toast.makeText(this, "下方框：左 " + pct(enX) + "　上 " + pct(enY) + "　寬 " + pct(enW) + "　高 " + pct(enH),
                 Toast.LENGTH_SHORT).show();
     }
 
