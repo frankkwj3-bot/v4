@@ -31,6 +31,13 @@ public class ScreenMirror implements TextureView.SurfaceTextureListener {
     private VirtualDisplay display;
     private Surface surface;
 
+    // V-50：下方英文字幕放大框（第二個擷取畫面）
+    private final TextureView enView;
+    private VirtualDisplay enDisplay;
+    private Surface enSurface;
+    private boolean enWanted = false;
+    private int lastPw = 0;          // 左邊中文放大框的寬度（英文框排在它右邊）
+
     ScreenMirror(Activity a, FrameLayout root) {
         act = a;
         DisplayMetrics m = new DisplayMetrics();
@@ -42,6 +49,109 @@ public class ScreenMirror implements TextureView.SurfaceTextureListener {
         view.setSurfaceTextureListener(this);
         view.setVisibility(View.GONE);
         root.addView(view, new FrameLayout.LayoutParams(1, FrameLayout.LayoutParams.MATCH_PARENT));
+
+        enView = new TextureView(a);
+        enView.setSurfaceTextureListener(new TextureView.SurfaceTextureListener() {
+            @Override
+            public void onSurfaceTextureAvailable(SurfaceTexture st, int w, int h) {
+                tryCreateEn();
+            }
+
+            @Override
+            public void onSurfaceTextureSizeChanged(SurfaceTexture st, int w, int h) {
+                try {
+                    st.setDefaultBufferSize(W, H);
+                } catch (Exception ignored) {
+                }
+            }
+
+            @Override
+            public boolean onSurfaceTextureDestroyed(SurfaceTexture st) {
+                releaseEn();
+                return true;
+            }
+
+            @Override
+            public void onSurfaceTextureUpdated(SurfaceTexture st) {
+            }
+        });
+        enView.setVisibility(View.GONE);
+        root.addView(enView, new FrameLayout.LayoutParams(1, 1,
+                android.view.Gravity.BOTTOM | android.view.Gravity.LEFT));
+    }
+
+    View enView() {
+        return enView;
+    }
+
+    /** 有些電視不允許同時擷取兩份畫面，這時英文框就不會出現 */
+    boolean enFailed = false;
+
+    private void tryCreateEn() {
+        if (!enWanted || projection == null || enDisplay != null || !enView.isAvailable()) return;
+        try {
+            SurfaceTexture st = enView.getSurfaceTexture();
+            st.setDefaultBufferSize(W, H);
+            enSurface = new Surface(st);
+            enDisplay = projection.createVirtualDisplay("livetv-en", W, H, dpi,
+                    DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR, enSurface, null, null);
+            enFailed = enDisplay == null;
+        } catch (Exception e) {
+            enFailed = true;
+            enDisplay = null;
+        }
+    }
+
+    private void releaseEn() {
+        try {
+            if (enDisplay != null) enDisplay.release();
+        } catch (Exception ignored) {
+        }
+        enDisplay = null;
+        try {
+            if (enSurface != null) enSurface.release();
+        } catch (Exception ignored) {
+        }
+        enSurface = null;
+    }
+
+    void hideEn() {
+        enWanted = false;
+        enView.setVisibility(View.GONE);
+        releaseEn();
+    }
+
+    /**
+     * 下方英文字幕放大框：x0, y0 = 英文那一行在影片中的左上角，w, h = 擷取的寬、高（都是影片寬 / 高的比例）。
+     * 框排在左邊中文放大框的右邊、畫面最下方，自動放到最大（高度最多畫面的 25%）。
+     */
+    void layoutEn(float x0, float y0, float w, float h) {
+        enWanted = true;
+        float vw = W;
+        float vh = Math.min(H, vw * 9f / 16f);
+        float oy = (H - vh) / 2f;
+        int margin = Math.round(W * 0.01f);
+        float availW = W - lastPw - margin * 2;
+        float s = Math.min(availW / (w * vw), H * 0.25f / (h * vh));
+        if (s < 1f) s = 1f;
+        int pw = Math.max(1, Math.round(w * vw * s));
+        int ph = Math.max(1, Math.round(h * vh * s));
+        FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) enView.getLayoutParams();
+        lp.width = pw;
+        lp.height = ph;
+        lp.leftMargin = lastPw + margin;
+        lp.bottomMargin = margin;
+        enView.setLayoutParams(lp);
+        enView.setVisibility(View.VISIBLE);
+
+        float sx = x0 * vw;
+        float sy = oy + y0 * vh;
+        Matrix m = new Matrix();
+        m.setScale(s * W / pw, s * H / ph);
+        m.postTranslate(-sx * s, -sy * s);
+        enView.setTransform(m);
+        enView.invalidate();
+        tryCreateEn();
     }
 
     /** 抗藍光濾鏡要放在放大框下面，免得框裡的字被染兩次色 */
@@ -84,6 +194,7 @@ public class ScreenMirror implements TextureView.SurfaceTextureListener {
     }
 
     void stop() {
+        releaseEn();
         try {
             if (display != null) display.release();
         } catch (Exception ignored) {
@@ -104,6 +215,7 @@ public class ScreenMirror implements TextureView.SurfaceTextureListener {
     /** 隱藏放大框，直播畫面恢復全屏 */
     void hide(View web) {
         view.setVisibility(View.GONE);
+        hideEn();
         setLeftMargin(web, 0);
     }
 
@@ -113,6 +225,7 @@ public class ScreenMirror implements TextureView.SurfaceTextureListener {
      */
     void layout(View web, float s, float x0, float w, float y0) {
         int pw = Math.max(1, Math.round(w * s * W));
+        lastPw = pw;
         FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) view.getLayoutParams();
         lp.width = pw;
         view.setLayoutParams(lp);
