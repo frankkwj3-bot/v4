@@ -803,6 +803,21 @@ public class MainActivity extends Activity {
         handler.postDelayed(autoHideMenu, 60000);
     }
 
+    /** V-52：選單畫好後量一下，超出螢幕就把字縮小，直到整頁放得下 */
+    private int menuFitTries = 0;
+    private final Runnable fitMenu = new Runnable() {
+        @Override
+        public void run() {
+            if (menuView == null || menuView.getVisibility() != View.VISIBLE) return;
+            int avail = root.getHeight();
+            if (avail <= 0) return;
+            if (menuView.getHeight() > avail * 0.97f && menuFitTries++ < 12) {
+                menuView.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, menuView.getTextSize() * 0.93f);
+                menuView.post(this);
+            }
+        }
+    };
+
     private void drawMenu() {
         StringBuilder b = new StringBuilder("功能選單　（上下選擇，確定執行，返回關閉）\n");
         b.append("目前版本：").append(appVersion()).append("　改版時間：").append(buildDate()).append("\n\n");
@@ -810,6 +825,8 @@ public class MainActivity extends Activity {
             b.append(i == menuIdx ? "▶ " : "　 ").append(menuLabel(i)).append("\n");
         }
         menuView.setText(b.toString());
+        menuFitTries = 0;
+        menuView.post(fitMenu);
     }
 
     /** 目前安裝的版本，例如 V-30 */
@@ -967,8 +984,17 @@ public class MainActivity extends Activity {
             case KeyEvent.KEYCODE_DPAD_RIGHT:
                 if (menuIdx == M_BLUE) changeBlue(k == KeyEvent.KEYCODE_DPAD_RIGHT ? 1 : -1);
                 if (menuIdx == M_SEEK) seekBy(k == KeyEvent.KEYCODE_DPAD_RIGHT ? SEEK_SEC : -SEEK_SEC);
-                if (menuIdx == M_MAG_LANG) stepMagLang(k == KeyEvent.KEYCODE_DPAD_RIGHT ? 1 : -1);
-                if (menuIdx == M_EN_LANG) stepEnLine(k == KeyEvent.KEYCODE_DPAD_RIGHT ? 1 : -1);
+                if (menuIdx == M_MAG_LANG || menuIdx == M_EN_LANG) {
+                    // V-52：換語言時把選單收起來，才看得到放大的結果
+                    boolean left = menuIdx == M_MAG_LANG;
+                    hideMenu();
+                    if (left && !magOn) toggleMag();
+                    if (!left && !enOn) toggleEn();
+                    startAdjust(left ? 5 : 6);
+                    if (left) stepMagLang(k == KeyEvent.KEYCODE_DPAD_RIGHT ? 1 : -1);
+                    else stepEnLine(k == KeyEvent.KEYCODE_DPAD_RIGHT ? 1 : -1);
+                    return true;
+                }
                 break;
             case KeyEvent.KEYCODE_DPAD_CENTER:
             case KeyEvent.KEYCODE_ENTER:
@@ -996,14 +1022,14 @@ public class MainActivity extends Activity {
                 seekBy(24 * 3600);   // 跳到直播最新畫面
                 break;
             case M_MAG_LANG:
+                hideMenu();
                 if (!magOn) toggleMag();
-                stepMagLang(1);
-                drawMenu();
+                startAdjust(5);
                 break;
             case M_EN_LANG:
+                hideMenu();
                 if (!enOn) toggleEn();
-                stepEnLine(1);
-                drawMenu();
+                startAdjust(6);
                 break;
             case M_EN:
                 toggleEn();
@@ -1101,9 +1127,20 @@ public class MainActivity extends Activity {
         String t;
         if (mode == 1) t = "調整位置：▲▼◀▶ 移動大字幕裡的字　｜　確定 = 改調大小　｜　返回 = 完成";
         else if (mode == 2) t = "調整大小：▲▼ 放大縮小　◀▶ 框變窄變寬　｜　確定 = 改調位置　｜　返回 = 完成";
+        else if (mode == 5) t = "左邊放大：" + MAG_LANGS[magLang] + "　｜　◀ ▶ 換語言　｜　確定 / 返回 = 完成";
+        else if (mode == 6) t = "下方放大：" + enLineName() + "　｜　◀ ▶ 換一行　▲▼ 微調高低　｜　確定 / 返回 = 完成";
         else if (mode == 3) t = "下方放大位置：▲▼◀▶ 移動，讓要看的那一行在框中間　｜　確定 = 改調範圍　｜　返回 = 完成";
         else t = "下方放大範圍：▲▼ 框變高 / 變矮　◀▶ 框變窄 / 變寬　｜　確定 = 改調位置　｜　返回 = 完成";
         adjustView.setText(t);
+        // V-52：調下方放大時，提示條放畫面中間偏右，不擋到字幕和放大框
+        FrameLayout.LayoutParams alp = (FrameLayout.LayoutParams) adjustView.getLayoutParams();
+        int g = mode >= 3 ? (android.view.Gravity.CENTER_VERTICAL | android.view.Gravity.RIGHT)
+                : (android.view.Gravity.TOP | android.view.Gravity.CENTER_HORIZONTAL);
+        if (alp.gravity != g) {
+            alp.gravity = g;
+            alp.rightMargin = mode >= 3 ? Math.round(getResources().getDisplayMetrics().density * 16) : 0;
+            adjustView.setLayoutParams(alp);
+        }
         adjustView.setVisibility(View.VISIBLE);
         adjustView.bringToFront();
     }
@@ -1123,28 +1160,37 @@ public class MainActivity extends Activity {
         if (arrow ? e.getAction() != KeyEvent.ACTION_DOWN : e.getAction() != KeyEvent.ACTION_UP) return true;
         switch (k) {
             case KeyEvent.KEYCODE_DPAD_UP:
+                if (adjustMode == 5) break;
+                if (adjustMode == 6) { changeEn(0f, -0.004f, 0f, 0f); break; }
                 if (adjustMode == 3) changeEn(0f, -0.004f, 0f, 0f);
                 else if (adjustMode == 4) changeEn(0f, 0f, 0f, 0.003f);
                 else if (adjustMode == 1) changeMagY(0.01f); else changeMag(0.1f, 0f);
                 break;
             case KeyEvent.KEYCODE_DPAD_DOWN:
+                if (adjustMode == 5) break;
+                if (adjustMode == 6) { changeEn(0f, 0.004f, 0f, 0f); break; }
                 if (adjustMode == 3) changeEn(0f, 0.004f, 0f, 0f);
                 else if (adjustMode == 4) changeEn(0f, 0f, 0f, -0.003f);
                 else if (adjustMode == 1) changeMagY(-0.01f); else changeMag(-0.1f, 0f);
                 break;
             case KeyEvent.KEYCODE_DPAD_LEFT:
+                if (adjustMode == 5) { stepMagLang(-1); startAdjust(5); break; }
+                if (adjustMode == 6) { stepEnLine(-1); startAdjust(6); break; }
                 if (adjustMode == 3) changeEn(-0.004f, 0f, 0f, 0f);
                 else if (adjustMode == 4) changeEn(0f, 0f, -0.01f, 0f);
                 else if (adjustMode == 1) changeMag(0f, 0.005f); else changeMagWidth(-0.002f);
                 break;
             case KeyEvent.KEYCODE_DPAD_RIGHT:
+                if (adjustMode == 5) { stepMagLang(1); startAdjust(5); break; }
+                if (adjustMode == 6) { stepEnLine(1); startAdjust(6); break; }
                 if (adjustMode == 3) changeEn(0.004f, 0f, 0f, 0f);
                 else if (adjustMode == 4) changeEn(0f, 0f, 0.01f, 0f);
                 else if (adjustMode == 1) changeMag(0f, -0.005f); else changeMagWidth(0.002f);
                 break;
             case KeyEvent.KEYCODE_DPAD_CENTER:
             case KeyEvent.KEYCODE_ENTER:
-                if (adjustMode >= 3) startAdjust(adjustMode == 3 ? 4 : 3);
+                if (adjustMode >= 5) stopAdjust();
+                else if (adjustMode >= 3) startAdjust(adjustMode == 3 ? 4 : 3);
                 else startAdjust(adjustMode == 1 ? 2 : 1);
                 break;
             case KeyEvent.KEYCODE_BACK:

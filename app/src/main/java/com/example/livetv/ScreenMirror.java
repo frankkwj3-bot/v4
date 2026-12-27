@@ -140,12 +140,14 @@ public class ScreenMirror implements TextureView.SurfaceTextureListener {
         lp.width = pw;
         lp.height = ph;
         lp.leftMargin = lastPw + margin;
-        // V-51：要放大的那一行如果在畫面下半部太低（會被放大框自己蓋住），放大框就改放到畫面最上方
+        // V-52：要放大的那一行如果太低（會被放大框自己蓋住），放大框就改放在「那一行的正上方」，
+        // 不跳到畫面最上面，免得蓋住台標和日期
+        float srcTop = oy + y0 * vh;
         float srcBottom = oy + (y0 + h) * vh;
-        boolean top = srcBottom > H - ph - margin * 2;
-        lp.gravity = (top ? android.view.Gravity.TOP : android.view.Gravity.BOTTOM) | android.view.Gravity.LEFT;
-        lp.topMargin = top ? margin : 0;
-        lp.bottomMargin = top ? 0 : margin;
+        boolean above = srcBottom > H - ph - margin * 2;
+        lp.gravity = (above ? android.view.Gravity.TOP : android.view.Gravity.BOTTOM) | android.view.Gravity.LEFT;
+        lp.topMargin = above ? Math.max(margin, Math.round(srcTop - ph - margin)) : 0;
+        lp.bottomMargin = above ? 0 : margin;
         enView.setLayoutParams(lp);
         enView.setVisibility(View.VISIBLE);
 
