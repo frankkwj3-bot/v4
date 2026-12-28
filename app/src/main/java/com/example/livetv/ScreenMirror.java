@@ -78,6 +78,16 @@ public class ScreenMirror implements TextureView.SurfaceTextureListener {
         enView.setVisibility(View.GONE);
         root.addView(enView, new FrameLayout.LayoutParams(1, 1,
                 android.view.Gravity.BOTTOM | android.view.Gravity.LEFT));
+
+        // V-57：調整下方放大時，在框外畫一圈黃線，看得出框變高、變矮、變寬、變窄
+        enBorder = new View(a);
+        android.graphics.drawable.GradientDrawable gd = new android.graphics.drawable.GradientDrawable();
+        gd.setColor(android.graphics.Color.TRANSPARENT);
+        gd.setStroke(Math.max(2, Math.round(m.density * 3)), android.graphics.Color.YELLOW);
+        enBorder.setBackground(gd);
+        enBorder.setVisibility(View.GONE);
+        root.addView(enBorder, new FrameLayout.LayoutParams(1, 1,
+                android.view.Gravity.BOTTOM | android.view.Gravity.LEFT));
     }
 
     // ===== V-53：自動跟蹤外文那一行的高低 =====
@@ -284,6 +294,35 @@ public class ScreenMirror implements TextureView.SurfaceTextureListener {
         return out;
     }
 
+    private final View enBorder;
+    private boolean borderWanted = false;
+
+    View enBorder() {
+        return enBorder;
+    }
+
+    void showEnBorder(boolean on) {
+        borderWanted = on;
+        syncBorder();
+    }
+
+    private void syncBorder() {
+        boolean vis = borderWanted && enView.getVisibility() == View.VISIBLE;
+        if (vis) {
+            FrameLayout.LayoutParams e = (FrameLayout.LayoutParams) enView.getLayoutParams();
+            FrameLayout.LayoutParams b = (FrameLayout.LayoutParams) enBorder.getLayoutParams();
+            b.width = e.width;
+            b.height = e.height;
+            b.gravity = e.gravity;
+            b.leftMargin = e.leftMargin;
+            b.topMargin = e.topMargin;
+            b.bottomMargin = e.bottomMargin;
+            enBorder.setLayoutParams(b);
+            enBorder.bringToFront();
+        }
+        enBorder.setVisibility(vis ? View.VISIBLE : View.GONE);
+    }
+
     View enView() {
         return enView;
     }
@@ -323,6 +362,7 @@ public class ScreenMirror implements TextureView.SurfaceTextureListener {
         stopTrack();
         enWanted = false;
         enView.setVisibility(View.GONE);
+        enBorder.setVisibility(View.GONE);
         releaseEn();
     }
 
@@ -355,6 +395,7 @@ public class ScreenMirror implements TextureView.SurfaceTextureListener {
         lp.bottomMargin = 0;   // V-53：貼齊螢幕最下緣
         enView.setLayoutParams(lp);
         enView.setVisibility(View.VISIBLE);
+        syncBorder();
         trackX0 = x0;
         trackX1 = Math.min(1f, x0 + w);
         skipTop = above ? lp.topMargin : H - ph;
@@ -427,6 +468,13 @@ public class ScreenMirror implements TextureView.SurfaceTextureListener {
         } catch (Exception ignored) {
         }
         projection = null;
+    }
+
+    /** V-58：只關左邊大字幕（下方外文放大照常），下方框改從畫面最左邊排起 */
+    void hideLeft(View web) {
+        view.setVisibility(View.GONE);
+        lastPw = 0;
+        setLeftMargin(web, 0);
     }
 
     /** 隱藏放大框，直播畫面恢復全屏 */

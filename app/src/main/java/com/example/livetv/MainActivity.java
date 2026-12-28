@@ -807,7 +807,7 @@ public class MainActivity extends Activity {
             case M_EN_LANG: return "下方放大哪一行：" + enLineName() + "　◀ ▶ 換";
             case M_LEFT_CUT: return "左邊大字幕去除外文：" + (leftCut ? "開（確定 = 關）" : "關（確定 = 開）");
             case M_EN_TRACK: return "下方自動跟蹤高低：" + (enTrack ? "開（確定 = 關）" : "關（確定 = 開）");
-            case M_EN_POS: return "調整下方放大位置（上下左右移動）";
+            case M_EN_POS: return "調整下方放大位置（上下左右移動，也可選各語系）";
             case M_EN_SIZE: return "調整下方放大範圍（框高矮、寬窄）";
             case M_MAG: return "左邊大字幕：" + (magOn ? "開（確定 = 關）" : "關（確定 = 開）");
             case M_POS: return "調整大字幕位置（上下左右移動字）";
@@ -1133,7 +1133,6 @@ public class MainActivity extends Activity {
             case M_EN_POS:
             case M_EN_SIZE:
                 hideMenu();
-                if (!magOn) toggleMag();
                 if (!enOn) toggleEn();
                 startAdjust(menuIdx == M_EN_POS ? 3 : 4);
                 break;
@@ -1206,6 +1205,7 @@ public class MainActivity extends Activity {
     /** 調大字幕：1 = 位置（上下左右移動字），2 = 大小（上下放大縮小，左右框窄寬）；確定切換，返回結束 */
     private void startAdjust(int mode) {
         adjustMode = mode;
+        if (mirror != null) mirror.showEnBorder(mode == 3 || mode == 4 || mode == 6);
         if (adjustView == null) {
             adjustView = new TextView(this);
             adjustView.setTextColor(Color.WHITE);
@@ -1242,6 +1242,7 @@ public class MainActivity extends Activity {
 
     private void stopAdjust() {
         adjustMode = 0;
+        if (mirror != null) mirror.showEnBorder(false);
         if (adjustView != null) adjustView.setVisibility(View.GONE);
         Toast.makeText(this, "設定已記住", Toast.LENGTH_SHORT).show();
     }
@@ -1258,14 +1259,14 @@ public class MainActivity extends Activity {
                 if (adjustMode == 5) break;
                 if (adjustMode == 6) { changeEn(0f, -0.004f, 0f, 0f); break; }
                 if (adjustMode == 3) changeEn(0f, -0.004f, 0f, 0f);
-                else if (adjustMode == 4) changeEn(0f, 0f, 0f, 0.003f);
+                else if (adjustMode == 4) changeEn(0f, -0.0015f, 0f, 0.003f);   // 上下各多一點，字留在中間
                 else if (adjustMode == 1) changeMagY(0.01f); else changeMag(0.1f, 0f);
                 break;
             case KeyEvent.KEYCODE_DPAD_DOWN:
                 if (adjustMode == 5) break;
                 if (adjustMode == 6) { changeEn(0f, 0.004f, 0f, 0f); break; }
                 if (adjustMode == 3) changeEn(0f, 0.004f, 0f, 0f);
-                else if (adjustMode == 4) changeEn(0f, 0f, 0f, -0.003f);
+                else if (adjustMode == 4) changeEn(0f, 0.0015f, 0f, -0.003f);
                 else if (adjustMode == 1) changeMagY(-0.01f); else changeMag(-0.1f, 0f);
                 break;
             case KeyEvent.KEYCODE_DPAD_LEFT:
@@ -1500,6 +1501,7 @@ public class MainActivity extends Activity {
         if (mirror != null) {
             mirror.view().bringToFront();
             mirror.enView().bringToFront();
+            mirror.enBorder().bringToFront();
         }
         if (helpView != null) helpView.bringToFront();
         if (menuView != null) menuView.bringToFront();
@@ -1600,12 +1602,17 @@ public class MainActivity extends Activity {
     private void toggleEn() {
         enOn = !enOn;
         getPreferences(MODE_PRIVATE).edit().putBoolean("enOn1", enOn).apply();
-        if (enOn && !magOn) {
-            Toast.makeText(this, "下方外文放大：開（要先開大字幕才看得到）", Toast.LENGTH_LONG).show();
-        } else {
-            Toast.makeText(this, enOn ? "下方外文放大：開" : "下方外文放大：關", Toast.LENGTH_SHORT).show();
-        }
+        Toast.makeText(this, enOn ? "下方外文放大：開" : "下方外文放大：關", Toast.LENGTH_SHORT).show();
         if (!enOn && mirror != null) mirror.hideEn();
+        // V-58：下方外文放大可以單獨開關，不用先開左邊大字幕
+        if (!capOn()) {
+            stopCapture();
+            return;
+        }
+        if (enOn && !mirror.isRunning()) {
+            mirrorDenied = false;
+            startMirrorIfNeeded();
+        }
         refreshMag();
         if (enOn && mirror != null && mirror.enFailed) {
             Toast.makeText(this, "這台電視不能同時放大兩個地方，下方放大無法使用", Toast.LENGTH_LONG).show();
@@ -1639,14 +1646,27 @@ public class MainActivity extends Activity {
         magOn = !magOn;
         if (magOn) mirrorDenied = false;   // 重新開啟時，再問一次截圖權限
         getPreferences(MODE_PRIVATE).edit().putBoolean("magOn3", magOn).apply();
-        Toast.makeText(this, magOn ? "字幕放大：開" : "字幕放大：關", Toast.LENGTH_SHORT).show();
-        if (!magOn) {
-            mirror.stop();
-            mirror.hide(web);
-            stopService(new Intent(this, CaptureService.class));
+        Toast.makeText(this, magOn ? "左邊大字幕：開" : "左邊大字幕：關", Toast.LENGTH_SHORT).show();
+        // V-58：左邊大字幕和下方外文放大分開；兩個都關才停止擷取畫面
+        if (!magOn && enOn && mirror.isRunning()) {
+            mirror.hideLeft(web);
+            refreshMag();
+            return;
         }
+        if (!capOn()) stopCapture();
         loadPlayer();
         startMirrorIfNeeded();
+    }
+
+    /** 左邊大字幕或下方外文放大，有一個開著就要擷取畫面 */
+    private boolean capOn() {
+        return magOn || enOn;
+    }
+
+    private void stopCapture() {
+        mirror.stop();
+        mirror.hide(web);
+        stopService(new Intent(this, CaptureService.class));
     }
 
     private boolean useMirror() {
@@ -1655,26 +1675,27 @@ public class MainActivity extends Activity {
 
     /** 依目前設定重新排版放大框 */
     private void refreshMag() {
-        if (!magOn || inBackup) return;
+        if (!capOn() || inBackup) return;
         if (useMirror()) {
-            autoFit();
+            if (magOn) autoFit();
             if (mirror.isRunning()) {
-                mirror.layout(web, magScale, magX, magW, magY);
+                if (magOn) mirror.layout(web, magScale, magX, magW, magY);
+                else mirror.hideLeft(web);
                 if (enOn) mirror.layoutEn(enX, clamp(enY + trackDy, 0f, 0.97f), enW, enH);
                 else mirror.hideEn();
                 if (!leftCut) mirror.setLeftBottom(-1f);
-                boolean wantTrack = (enOn && enTrack) || leftCut;
+                boolean wantTrack = (enOn && enTrack) || (leftCut && magOn);
                 if (wantTrack && !mirror.isTracking()) mirror.startTrack(lineListener);
                 if (!wantTrack && mirror.isTracking()) mirror.stopTrack();
                 restack();
             }
-        } else if (!fallback) {
+        } else if (!fallback && magOn) {
             web.evaluateJavascript("layout(" + magScale + "," + magX + "," + magW + "," + magY + ")", null);
         }
     }
 
     private void startMirrorIfNeeded() {
-        if (!magOn || !useMirror()) {
+        if (!capOn() || !useMirror()) {
             mirror.hide(web);
             askStorageOnce();
             return;
