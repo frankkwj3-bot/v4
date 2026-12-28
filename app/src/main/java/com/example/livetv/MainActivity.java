@@ -66,6 +66,7 @@ public class MainActivity extends Activity {
 
     // ===== V-53：自動跟蹤高低 =====
     boolean enTrack = true;
+    boolean leftCut = true;    // V-54：左邊大字幕自動切掉下方橫排字幕
     float trackDy = 0f;        // 自動跟蹤造成的上下偏移（不存檔）
     private float pendDy = 0f;
     private int pendCount = 0;
@@ -73,7 +74,9 @@ public class MainActivity extends Activity {
     /** 截圖找到各行位置後：把放大框貼到「離目前最近的那一行」 */
     private final ScreenMirror.LineListener lineListener = new ScreenMirror.LineListener() {
         @Override
-        public void onLines(float[] c) {
+        public void onLines(float[] c, float blockTop) {
+            // V-54：左邊大字幕只放大到下方橫排字幕的上面，下面的英文不會跑進來
+            if (leftCut) mirror.setLeftBottom(blockTop);
             if (!enOn || !enTrack || c.length == 0) return;
             if (menuView != null && menuView.getVisibility() == View.VISIBLE) return;
             if (adjustMode == 3 || adjustMode == 4) return;
@@ -230,6 +233,7 @@ public class MainActivity extends Activity {
         }
         if (enLine >= EN_ROWS * 2) enLine = 0;
         enTrack = getPreferences(MODE_PRIVATE).getBoolean("enTrack", true);
+        leftCut = getPreferences(MODE_PRIVATE).getBoolean("leftCut", true);
         setupWebView();
         showWebViewVersion();
         handler.postDelayed(new Runnable() {
@@ -693,8 +697,7 @@ public class MainActivity extends Activity {
             case KeyEvent.KEYCODE_DPAD_LEFT:
             case KeyEvent.KEYCODE_DPAD_RIGHT:
                 if (userPaused) {
-                    if (e.getAction() == KeyEvent.ACTION_DOWN)   // 按住會連續後退 / 前進
-                        seekBy(k == KeyEvent.KEYCODE_DPAD_RIGHT ? SEEK_SEC : -SEEK_SEC);
+                    heldSeek(e, k == KeyEvent.KEYCODE_DPAD_RIGHT ? 1 : -1);   // 按住會連續後退 / 前進
                 } else if (e.getAction() == KeyEvent.ACTION_UP) {
                     lockHint();
                 }
@@ -706,12 +709,12 @@ public class MainActivity extends Activity {
             case KeyEvent.KEYCODE_MEDIA_REWIND:
             case KeyEvent.KEYCODE_MEDIA_SKIP_BACKWARD:
             case KeyEvent.KEYCODE_MEDIA_STEP_BACKWARD:
-                if (e.getAction() == KeyEvent.ACTION_UP) seekBy(-SEEK_SEC);
+                heldSeek(e, -1);
                 return true;
             case KeyEvent.KEYCODE_MEDIA_FAST_FORWARD:
             case KeyEvent.KEYCODE_MEDIA_SKIP_FORWARD:
             case KeyEvent.KEYCODE_MEDIA_STEP_FORWARD:
-                if (e.getAction() == KeyEvent.ACTION_UP) seekBy(SEEK_SEC);
+                heldSeek(e, 1);
                 return true;
             // V-38：遙控器的「播放 / 暫停」鍵：按一次暫停，再按一次繼續
             case KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE:
@@ -781,9 +784,9 @@ public class MainActivity extends Activity {
     private int adjustMode = 0;          // 0 = 沒有；1 = 調位置；2 = 調大小
     private boolean okLongFired = false;
     static final int M_PAUSE = 0, M_SEEK = 1, M_MAG = 2, M_MAG_LANG = 3, M_POS = 4, M_SIZE = 5,
-            M_EN = 6, M_EN_LANG = 7, M_EN_TRACK = 8, M_EN_POS = 9, M_EN_SIZE = 10,
-            M_BLUE = 11, M_INFO = 12, M_HQ = 13, M_HDMI = 14,
-            M_KEYS = 15, M_INSTALL = 16, M_HOME = 17, M_TVHOME = 18, M_RESET = 19, M_CLOSE = 20, M_COUNT = 21;
+            M_LEFT_CUT = 6, M_EN = 7, M_EN_LANG = 8, M_EN_TRACK = 9, M_EN_POS = 10, M_EN_SIZE = 11,
+            M_BLUE = 12, M_INFO = 13, M_HQ = 14, M_HDMI = 15,
+            M_KEYS = 16, M_INSTALL = 17, M_HOME = 18, M_TVHOME = 19, M_RESET = 20, M_CLOSE = 21, M_COUNT = 22;
 
     private String menuLabel(int i) {
         switch (i) {
@@ -792,6 +795,7 @@ public class MainActivity extends Activity {
             case M_MAG_LANG: return "左邊放大哪一排：" + MAG_LANGS[magLang] + "　◀ ▶ 換";
             case M_EN: return "下方外文放大：" + (enOn ? "開（確定 = 關）" : "關（確定 = 開）");
             case M_EN_LANG: return "下方放大哪一行：" + enLineName() + "　◀ ▶ 換";
+            case M_LEFT_CUT: return "大字幕不放大下方外文：" + (leftCut ? "開（確定 = 關）" : "關（確定 = 開）");
             case M_EN_TRACK: return "下方自動跟蹤高低：" + (enTrack ? "開（確定 = 關）" : "關（確定 = 開）");
             case M_EN_POS: return "調整下方放大位置（上下左右移動）";
             case M_EN_SIZE: return "調整下方放大範圍（框高矮、寬窄）";
@@ -900,6 +904,27 @@ public class MainActivity extends Activity {
     // ---------- V-40 後退 / 前進 ----------
     static final int SEEK_SEC = 10;   // 每按一次跳 10 秒
 
+    // V-54：按住快轉 / 倒轉（或暫停中的左右鍵）會一直連續跑，按越久跳越快
+    private long seekHoldStart = 0, seekLast = 0;
+
+    private void heldSeek(KeyEvent e, int dir) {
+        if (e.getAction() != KeyEvent.ACTION_DOWN) return;
+        long now = SystemClock.elapsedRealtime();
+        if (e.getRepeatCount() == 0) {
+            seekHoldStart = now;
+            seekLast = now;
+            seekBy(dir * SEEK_SEC);
+            return;
+        }
+        if (now - seekLast < 300) return;          // 按住時每 0.3 秒跳一次
+        seekLast = now;
+        long held = now - seekHoldStart;
+        int step = held < 2000 ? SEEK_SEC : (held < 5000 ? 30 : 60);
+        seekBy(dir * step);
+    }
+
+    private Toast seekToast;
+
     private void seekBy(int sec) {
         if (inBackup || fallback) {
             Toast.makeText(this, "目前在播備用影片 / 網頁模式，不能後退或前進", Toast.LENGTH_SHORT).show();
@@ -920,7 +945,9 @@ public class MainActivity extends Activity {
                 else if (behind <= 2) msg = "已經是直播最新畫面";
                 else if (behind < 60) msg = "比直播最新畫面慢 " + behind + " 秒";
                 else msg = "比直播最新畫面慢 " + (behind / 60) + " 分 " + (behind % 60) + " 秒";
-                Toast.makeText(MainActivity.this, msg, Toast.LENGTH_SHORT).show();
+                if (seekToast != null) seekToast.cancel();   // 連續跳時只留最新一個提示
+                seekToast = Toast.makeText(MainActivity.this, msg, Toast.LENGTH_SHORT);
+                seekToast.show();
             }
         });
     }
@@ -978,7 +1005,8 @@ public class MainActivity extends Activity {
                 .remove("ms3").remove("mx3").remove("mw3").remove("my3")
                 .remove("magOn3").remove("blue")
                 .remove("enOn1").remove("ex1").remove("ey1").remove("ew1").remove("eh1")
-                .remove("magLang").remove("enLine").remove("enTrack").apply();
+                .remove("magLang").remove("enLine").remove("enTrack").remove("leftCut").apply();
+        leftCut = true;
         enTrack = true;
         trackDy = 0f;
         getSharedPreferences("hq", MODE_PRIVATE).edit().clear().apply();
@@ -1077,6 +1105,12 @@ public class MainActivity extends Activity {
                 break;
             case M_EN:
                 toggleEn();
+                drawMenu();
+                break;
+            case M_LEFT_CUT:
+                leftCut = !leftCut;
+                getPreferences(MODE_PRIVATE).edit().putBoolean("leftCut", leftCut).apply();
+                refreshMag();
                 drawMenu();
                 break;
             case M_EN_TRACK:
@@ -1578,11 +1612,12 @@ public class MainActivity extends Activity {
             autoFit();
             if (mirror.isRunning()) {
                 mirror.layout(web, magScale, magX, magW, magY);
-                if (enOn) {
-                    mirror.layoutEn(enX, clamp(enY + trackDy, 0f, 0.97f), enW, enH);
-                    if (enTrack && !mirror.isTracking()) mirror.startTrack(lineListener);
-                    if (!enTrack && mirror.isTracking()) mirror.stopTrack();
-                } else mirror.hideEn();
+                if (enOn) mirror.layoutEn(enX, clamp(enY + trackDy, 0f, 0.97f), enW, enH);
+                else mirror.hideEn();
+                if (!leftCut) mirror.setLeftBottom(-1f);
+                boolean wantTrack = (enOn && enTrack) || leftCut;
+                if (wantTrack && !mirror.isTracking()) mirror.startTrack(lineListener);
+                if (!wantTrack && mirror.isTracking()) mirror.stopTrack();
                 restack();
             }
         } else if (!fallback) {

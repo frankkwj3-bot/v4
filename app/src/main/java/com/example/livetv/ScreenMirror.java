@@ -84,7 +84,7 @@ public class ScreenMirror implements TextureView.SurfaceTextureListener {
     // 每秒用一張很小的截圖（480×270）找出字幕各行的位置，把結果交給 MainActivity。
     interface LineListener {
         /** centers = 找到的各行中心（影片高度的比例，由上到下） */
-        void onLines(float[] centers);
+        void onLines(float[] centers, float blockTop);
     }
 
     private static final int TW = 480, TH = 270;
@@ -93,7 +93,7 @@ public class ScreenMirror implements TextureView.SurfaceTextureListener {
     private android.os.HandlerThread trackThread;
     private android.os.Handler trackHandler;
     private volatile LineListener trackListener;
-    private volatile float trackX0, trackX1;          // 要找的那一欄（畫面寬的比例）
+    private volatile float trackX0 = 0.115f, trackX1 = 0.445f;          // 要找的那一欄（畫面寬的比例）
     private volatile int skipTop = -1, skipBottom = -1; // 放大框自己的位置（不要找）
     private volatile boolean trackBusy = false;
 
@@ -118,11 +118,12 @@ public class ScreenMirror implements TextureView.SurfaceTextureListener {
                         } catch (Exception ignored) {
                         }
                         final float[] c = findLines(img);
+                        final float bt = lastBlockTop;
                         final LineListener ll = trackListener;
                         if (ll != null && c != null) act.runOnUiThread(new Runnable() {
                             @Override
                             public void run() {
-                                ll.onLines(c);
+                                ll.onLines(c, bt);
                             }
                         });
                     } catch (Exception ignored) {
@@ -144,7 +145,7 @@ public class ScreenMirror implements TextureView.SurfaceTextureListener {
         @Override
         public void run() {
             if (trackDisplay == null || trackHandler == null) return;
-            if (!trackBusy && enView.getVisibility() == View.VISIBLE) {
+            if (!trackBusy && (enView.getVisibility() == View.VISIBLE || view.getVisibility() == View.VISIBLE)) {
                 try {
                     trackBusy = true;
                     trackDisplay.setSurface(trackReader.getSurface());
@@ -178,6 +179,42 @@ public class ScreenMirror implements TextureView.SurfaceTextureListener {
         trackBusy = false;
     }
 
+    private volatile float lastBlockTop = -1f;   // 橫排字幕區頂端（畫面像素），-1 = 沒找到
+
+    // ===== V-54：左邊大字幕的下緣 =====
+    private float lastS = 1f, lastSy = 0f;
+    private int leftH = -1;
+
+    /** blockTop = 橫排字幕區頂端（畫面像素）；放大框只畫到它上面，下面露出原畫面。-1 = 不切 */
+    void setLeftBottom(float blockTop) {
+        int h;
+        if (blockTop < 0) h = -1;
+        else {
+            h = Math.round((blockTop - H * 0.01f - lastSy) * lastS);
+            if (h > H || h < H / 4) h = -1;          // 算出來怪怪的就不切
+        }
+        if (Math.abs(h - leftH) < H / 100 && (h < 0) == (leftH < 0)) return;   // 差一點點就不動，免得閃
+        leftH = h;
+        FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) view.getLayoutParams();
+        lp.height = h < 0 ? FrameLayout.LayoutParams.MATCH_PARENT : h;
+        lp.gravity = android.view.Gravity.TOP | android.view.Gravity.LEFT;
+        view.setLayoutParams(lp);
+        applyLeftMatrix();
+    }
+
+    private int lastPwM = 1;
+
+    private void applyLeftMatrix() {
+        int ph = leftH < 0 ? H : leftH;
+        Matrix m = new Matrix();
+        m.setScale(lastS * W / lastPwM, lastS * H / ph);
+        m.postTranslate(-lastSx * lastS, -lastSy * lastS);
+        view.setTransform(m);
+        view.invalidate();
+    }
+
+    private float lastSx = 0f;
+
     boolean isTracking() {
         return trackDisplay != null;
     }
@@ -193,6 +230,24 @@ public class ScreenMirror implements TextureView.SurfaceTextureListener {
         int st = skipTop >= 0 ? skipTop * TH / H : -1, sb = skipBottom >= 0 ? skipBottom * TH / H : -1;
         int need = Math.max(4, (x1 - x0) / 20);
         boolean[] text = new boolean[TH];
+        // 橫排字幕區的頂端：固定看畫面左半（6%～45%），跟下方放大選哪一欄無關
+        int bx0 = Math.round(TW * 0.06f), bx1 = Math.round(TW * 0.45f);
+        int wideNeed = Math.max(12, (bx1 - bx0) / 6);
+        int blockTopY = -1, wideRun = 0;
+        for (int y = Math.round(TH * 0.47f); y < y1 && blockTopY < 0; y++) {
+            if (st >= 0 && y >= st - 1 && y <= sb + 1) { wideRun = 0; continue; }
+            int base = y * rs, cnt = 0, prev = -1;
+            for (int x = bx0; x < bx1; x++) {
+                int i = base + x * ps;
+                int l = ((buf.get(i) & 255) * 3 + (buf.get(i + 1) & 255) * 6 + (buf.get(i + 2) & 255)) / 10;
+                if (prev >= 0 && Math.abs(l - prev) > 48) cnt++;
+                prev = l;
+            }
+            // 連續 3 列都有很多字的邊緣才算（直排字只有窄窄一條，不會算進來）
+            if (cnt >= wideNeed) {
+                if (++wideRun >= 3) blockTopY = y - 2;
+            } else wideRun = 0;
+        }
         for (int y = y0; y < y1; y++) {
             if (st >= 0 && y >= st - 1 && y <= sb + 1) continue;
             int base = y * rs, cnt = 0, prev = -1;
@@ -204,6 +259,7 @@ public class ScreenMirror implements TextureView.SurfaceTextureListener {
             }
             text[y] = cnt >= need;
         }
+        lastBlockTop = blockTopY < 0 ? -1f : blockTopY * (float) H / TH;
         // 一行字中間偶爾有 1 列空白，補起來
         for (int y = y0 + 1; y < y1 - 1; y++)
             if (!text[y] && text[y - 1] && text[y + 1]) text[y] = true;
@@ -400,11 +456,11 @@ public class ScreenMirror implements TextureView.SurfaceTextureListener {
         float sx = x0 * vw;
         float sy = oy + y0 * vh;
 
-        Matrix m = new Matrix();
-        m.setScale(s * W / pw, s);
-        m.postTranslate(-sx * s, -sy * s);
-        view.setTransform(m);
-        view.invalidate();
+        lastS = s;
+        lastSx = sx;
+        lastSy = sy;
+        lastPwM = pw;
+        applyLeftMatrix();
         // 保險：排版完成後再確認一次畫布大小
         view.post(new Runnable() {
             @Override
