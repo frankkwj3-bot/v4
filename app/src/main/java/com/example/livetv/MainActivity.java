@@ -54,15 +54,48 @@ public class MainActivity extends Activity {
     static final String[] MAG_LANGS = {"繁體中文", "簡體中文", "日文", "韓文"};
     static final float MAG_LANG_STEP = 0.033f;
     int magLang;
-    // 下方橫排：左欄、右欄各約 11 行，每行高約 3.7%；右欄在左欄右邊約 41.5%
-    static final int EN_ROWS = 11;
+    // 下方橫排：左欄、右欄各最多 15 行，每行高約 3.7%；右欄在左欄右邊約 41.5%
+    static final int EN_ROWS = 15;
     static final float EN_LINE_H = 0.037f;
     static final float EN_COL_STEP = 0.415f;
     static final String[] EN_HINT_L = {"英文", "德文", "法文", "西班牙文", "葡萄牙文", "印尼文",
-            "烏克蘭文", "保加利亞文", "泰盧固文", "旁遮普文", "泰文"};
+            "烏克蘭文", "保加利亞文", "泰盧固文", "旁遮普文", "泰文", "其他語言", "其他語言", "其他語言", "其他語言"};
     static final String[] EN_HINT_R = {"越南文", "印尼 / 馬來文", "匈牙利文", "波蘭文", "羅馬尼亞文",
-            "義大利 / 捷克文", "蒙古文", "俄文", "印地文", "波斯文", "阿拉伯文"};
-    int enLine;   // 0～10 左欄第 1～11 行，11～21 右欄第 1～11 行
+            "義大利 / 捷克文", "蒙古文", "俄文", "印地文", "波斯文", "阿拉伯文", "其他語言", "其他語言", "其他語言", "其他語言"};
+    int enLine;   // 0～14 左欄第 1～15 行，15～29 右欄第 1～15 行
+
+    // ===== V-53：自動跟蹤高低 =====
+    boolean enTrack = true;
+    float trackDy = 0f;        // 自動跟蹤造成的上下偏移（不存檔）
+    private float pendDy = 0f;
+    private int pendCount = 0;
+
+    /** 截圖找到各行位置後：把放大框貼到「離目前最近的那一行」 */
+    private final ScreenMirror.LineListener lineListener = new ScreenMirror.LineListener() {
+        @Override
+        public void onLines(float[] c) {
+            if (!enOn || !enTrack || c.length == 0) return;
+            if (menuView != null && menuView.getVisibility() == View.VISIBLE) return;
+            if (adjustMode == 3 || adjustMode == 4) return;
+            float cur = enY + trackDy + enH / 2f, best = -1f, bd = 1f;
+            for (float v : c) {
+                float d = Math.abs(v - cur);
+                if (d < bd) { bd = d; best = v; }
+            }
+            if (best < 0 || bd > EN_LINE_H * 0.7f) { pendCount = 0; return; }
+            float ndy = clamp(best - enH / 2f - enY, -EN_LINE_H * 4f, EN_LINE_H * 4f);
+            if (Math.abs(ndy - trackDy) < 0.004f) { pendCount = 0; return; }
+            // 連續兩次都一樣才移動，免得框一直跳
+            if (pendCount > 0 && Math.abs(ndy - pendDy) < 0.006f) {
+                trackDy = ndy;
+                pendCount = 0;
+                refreshMag();
+            } else {
+                pendDy = ndy;
+                pendCount = 1;
+            }
+        }
+    };
 
     String enLineName() {
         int col = enLine / EN_ROWS, row = enLine % EN_ROWS;
@@ -89,6 +122,7 @@ public class MainActivity extends Activity {
         enX = clamp(Math.round((enX + (nc - oc) * EN_COL_STEP) * 1000f) / 1000f, 0f, 0.9f);
         enY = clamp(Math.round((enY + (nrow - orow) * EN_LINE_H) * 1000f) / 1000f, 0f, 0.95f);
         enLine = n;
+        trackDy = 0f;
         getPreferences(MODE_PRIVATE).edit().putInt("enLine", enLine)
                 .putFloat("ex1", enX).putFloat("ey1", enY).apply();
         refreshMag();
@@ -189,6 +223,13 @@ public class MainActivity extends Activity {
         enH = getPreferences(MODE_PRIVATE).getFloat("eh1", DEFAULT_EN_H);
         magLang = getPreferences(MODE_PRIVATE).getInt("magLang", 0);
         enLine = getPreferences(MODE_PRIVATE).getInt("enLine", 0);
+        // V-53：舊版每欄 11 行，換算成每欄 15 行的編號
+        if (getPreferences(MODE_PRIVATE).getInt("enRows", 11) != EN_ROWS) {
+            enLine = (enLine / 11) * EN_ROWS + enLine % 11;
+            getPreferences(MODE_PRIVATE).edit().putInt("enRows", EN_ROWS).putInt("enLine", enLine).apply();
+        }
+        if (enLine >= EN_ROWS * 2) enLine = 0;
+        enTrack = getPreferences(MODE_PRIVATE).getBoolean("enTrack", true);
         setupWebView();
         showWebViewVersion();
         handler.postDelayed(new Runnable() {
@@ -740,9 +781,9 @@ public class MainActivity extends Activity {
     private int adjustMode = 0;          // 0 = 沒有；1 = 調位置；2 = 調大小
     private boolean okLongFired = false;
     static final int M_PAUSE = 0, M_SEEK = 1, M_MAG = 2, M_MAG_LANG = 3, M_POS = 4, M_SIZE = 5,
-            M_EN = 6, M_EN_LANG = 7, M_EN_POS = 8, M_EN_SIZE = 9,
-            M_BLUE = 10, M_INFO = 11, M_HQ = 12, M_HDMI = 13,
-            M_KEYS = 14, M_INSTALL = 15, M_HOME = 16, M_TVHOME = 17, M_RESET = 18, M_CLOSE = 19, M_COUNT = 20;
+            M_EN = 6, M_EN_LANG = 7, M_EN_TRACK = 8, M_EN_POS = 9, M_EN_SIZE = 10,
+            M_BLUE = 11, M_INFO = 12, M_HQ = 13, M_HDMI = 14,
+            M_KEYS = 15, M_INSTALL = 16, M_HOME = 17, M_TVHOME = 18, M_RESET = 19, M_CLOSE = 20, M_COUNT = 21;
 
     private String menuLabel(int i) {
         switch (i) {
@@ -751,6 +792,7 @@ public class MainActivity extends Activity {
             case M_MAG_LANG: return "左邊放大哪一排：" + MAG_LANGS[magLang] + "　◀ ▶ 換";
             case M_EN: return "下方外文放大：" + (enOn ? "開（確定 = 關）" : "關（確定 = 開）");
             case M_EN_LANG: return "下方放大哪一行：" + enLineName() + "　◀ ▶ 換";
+            case M_EN_TRACK: return "下方自動跟蹤高低：" + (enTrack ? "開（確定 = 關）" : "關（確定 = 開）");
             case M_EN_POS: return "調整下方放大位置（上下左右移動）";
             case M_EN_SIZE: return "調整下方放大範圍（框高矮、寬窄）";
             case M_MAG: return "大字幕：" + (magOn ? "開（確定 = 關）" : "關（確定 = 開）");
@@ -936,7 +978,9 @@ public class MainActivity extends Activity {
                 .remove("ms3").remove("mx3").remove("mw3").remove("my3")
                 .remove("magOn3").remove("blue")
                 .remove("enOn1").remove("ex1").remove("ey1").remove("ew1").remove("eh1")
-                .remove("magLang").remove("enLine").apply();
+                .remove("magLang").remove("enLine").remove("enTrack").apply();
+        enTrack = true;
+        trackDy = 0f;
         getSharedPreferences("hq", MODE_PRIVATE).edit().clear().apply();
         HdmiWatcher.setEnabled(this, true);
         Toast.makeText(this, "已恢復原來的設定，重新載入中…", Toast.LENGTH_LONG).show();
@@ -1033,6 +1077,13 @@ public class MainActivity extends Activity {
                 break;
             case M_EN:
                 toggleEn();
+                drawMenu();
+                break;
+            case M_EN_TRACK:
+                enTrack = !enTrack;
+                trackDy = 0f;
+                getPreferences(MODE_PRIVATE).edit().putBoolean("enTrack", enTrack).apply();
+                refreshMag();
                 drawMenu();
                 break;
             case M_EN_POS:
@@ -1482,7 +1533,8 @@ public class MainActivity extends Activity {
     /** dx, dy = 移動擷取位置；dw, dh = 擷取範圍變寬 / 變高 */
     private void changeEn(float dx, float dy, float dw, float dh) {
         enX = clamp(Math.round((enX + dx) * 1000f) / 1000f, 0f, 0.9f);
-        enY = clamp(Math.round((enY + dy) * 1000f) / 1000f, 0f, 0.95f);
+        enY = clamp(Math.round((enY + trackDy + dy) * 1000f) / 1000f, 0f, 0.95f);
+        trackDy = 0f;
         enW = clamp(Math.round((enW + dw) * 1000f) / 1000f, 0.05f, 0.9f);
         enH = clamp(Math.round((enH + dh) * 1000f) / 1000f, 0.015f, 0.2f);
         getPreferences(MODE_PRIVATE).edit().putFloat("ex1", enX).putFloat("ey1", enY)
@@ -1526,8 +1578,11 @@ public class MainActivity extends Activity {
             autoFit();
             if (mirror.isRunning()) {
                 mirror.layout(web, magScale, magX, magW, magY);
-                if (enOn) mirror.layoutEn(enX, enY, enW, enH);
-                else mirror.hideEn();
+                if (enOn) {
+                    mirror.layoutEn(enX, clamp(enY + trackDy, 0f, 0.97f), enW, enH);
+                    if (enTrack && !mirror.isTracking()) mirror.startTrack(lineListener);
+                    if (!enTrack && mirror.isTracking()) mirror.stopTrack();
+                } else mirror.hideEn();
                 restack();
             }
         } else if (!fallback) {

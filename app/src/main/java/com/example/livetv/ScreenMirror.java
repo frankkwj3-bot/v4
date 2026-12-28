@@ -80,6 +80,154 @@ public class ScreenMirror implements TextureView.SurfaceTextureListener {
                 android.view.Gravity.BOTTOM | android.view.Gravity.LEFT));
     }
 
+    // ===== V-53：自動跟蹤外文那一行的高低 =====
+    // 每秒用一張很小的截圖（480×270）找出字幕各行的位置，把結果交給 MainActivity。
+    interface LineListener {
+        /** centers = 找到的各行中心（影片高度的比例，由上到下） */
+        void onLines(float[] centers);
+    }
+
+    private static final int TW = 480, TH = 270;
+    private android.media.ImageReader trackReader;
+    private VirtualDisplay trackDisplay;
+    private android.os.HandlerThread trackThread;
+    private android.os.Handler trackHandler;
+    private volatile LineListener trackListener;
+    private volatile float trackX0, trackX1;          // 要找的那一欄（畫面寬的比例）
+    private volatile int skipTop = -1, skipBottom = -1; // 放大框自己的位置（不要找）
+    private volatile boolean trackBusy = false;
+
+    void startTrack(LineListener l) {
+        trackListener = l;
+        if (projection == null || trackDisplay != null) return;
+        try {
+            trackThread = new android.os.HandlerThread("livetv-track");
+            trackThread.start();
+            trackHandler = new android.os.Handler(trackThread.getLooper());
+            trackReader = android.media.ImageReader.newInstance(TW, TH, android.graphics.PixelFormat.RGBA_8888, 2);
+            trackReader.setOnImageAvailableListener(new android.media.ImageReader.OnImageAvailableListener() {
+                @Override
+                public void onImageAvailable(android.media.ImageReader r) {
+                    android.media.Image img = null;
+                    try {
+                        img = r.acquireLatestImage();
+                        if (img == null) return;
+                        // 拿到一張就先停止擷取，省電省記憶體，一秒後再拿下一張
+                        try {
+                            if (trackDisplay != null) trackDisplay.setSurface(null);
+                        } catch (Exception ignored) {
+                        }
+                        final float[] c = findLines(img);
+                        final LineListener ll = trackListener;
+                        if (ll != null && c != null) act.runOnUiThread(new Runnable() {
+                            @Override
+                            public void run() {
+                                ll.onLines(c);
+                            }
+                        });
+                    } catch (Exception ignored) {
+                    } finally {
+                        if (img != null) img.close();
+                        trackBusy = false;
+                    }
+                }
+            }, trackHandler);
+            trackDisplay = projection.createVirtualDisplay("livetv-track", TW, TH, Math.max(1, dpi * TW / W),
+                    DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR, null, null, null);
+            trackHandler.postDelayed(trackTick, 1000);
+        } catch (Exception e) {
+            stopTrack();
+        }
+    }
+
+    private final Runnable trackTick = new Runnable() {
+        @Override
+        public void run() {
+            if (trackDisplay == null || trackHandler == null) return;
+            if (!trackBusy && enView.getVisibility() == View.VISIBLE) {
+                try {
+                    trackBusy = true;
+                    trackDisplay.setSurface(trackReader.getSurface());
+                } catch (Exception e) {
+                    trackBusy = false;
+                }
+            }
+            trackHandler.postDelayed(this, 1000);
+        }
+    };
+
+    void stopTrack() {
+        trackListener = null;
+        if (trackHandler != null) trackHandler.removeCallbacksAndMessages(null);
+        try {
+            if (trackDisplay != null) trackDisplay.release();
+        } catch (Exception ignored) {
+        }
+        trackDisplay = null;
+        try {
+            if (trackReader != null) trackReader.close();
+        } catch (Exception ignored) {
+        }
+        trackReader = null;
+        try {
+            if (trackThread != null) trackThread.quitSafely();
+        } catch (Exception ignored) {
+        }
+        trackThread = null;
+        trackHandler = null;
+        trackBusy = false;
+    }
+
+    boolean isTracking() {
+        return trackDisplay != null;
+    }
+
+    /** 在那一欄裡，一列一列數「字的邊緣」有多少，字多的列連在一起就是一行字 */
+    private float[] findLines(android.media.Image img) {
+        android.media.Image.Plane pl = img.getPlanes()[0];
+        java.nio.ByteBuffer buf = pl.getBuffer();
+        int ps = pl.getPixelStride(), rs = pl.getRowStride();
+        int x0 = Math.max(1, Math.round(trackX0 * TW)), x1 = Math.min(TW - 1, Math.round(trackX1 * TW));
+        if (x1 - x0 < 20) return null;
+        int y0 = Math.round(TH * 0.45f), y1 = TH - 1;
+        int st = skipTop >= 0 ? skipTop * TH / H : -1, sb = skipBottom >= 0 ? skipBottom * TH / H : -1;
+        int need = Math.max(4, (x1 - x0) / 20);
+        boolean[] text = new boolean[TH];
+        for (int y = y0; y < y1; y++) {
+            if (st >= 0 && y >= st - 1 && y <= sb + 1) continue;
+            int base = y * rs, cnt = 0, prev = -1;
+            for (int x = x0; x < x1; x++) {
+                int i = base + x * ps;
+                int l = ((buf.get(i) & 255) * 3 + (buf.get(i + 1) & 255) * 6 + (buf.get(i + 2) & 255)) / 10;
+                if (prev >= 0 && Math.abs(l - prev) > 48) cnt++;
+                prev = l;
+            }
+            text[y] = cnt >= need;
+        }
+        // 一行字中間偶爾有 1 列空白，補起來
+        for (int y = y0 + 1; y < y1 - 1; y++)
+            if (!text[y] && text[y - 1] && text[y + 1]) text[y] = true;
+        float vh = Math.min(H, W * 9f / 16f), oy = (H - vh) / 2f;
+        float[] tmp = new float[40];
+        int n = 0;
+        for (int y = y0; y < y1 && n < tmp.length; ) {
+            if (!text[y]) {
+                y++;
+                continue;
+            }
+            int a = y;
+            while (y < y1 && text[y]) y++;
+            int len = y - a;
+            if (len >= 3 && len <= TH / 12) {
+                float cy = (a + y) / 2f * H / TH;     // 畫面座標
+                tmp[n++] = (cy - oy) / vh;              // 換成影片比例
+            }
+        }
+        float[] out = new float[n];
+        System.arraycopy(tmp, 0, out, 0, n);
+        return out;
+    }
+
     View enView() {
         return enView;
     }
@@ -116,6 +264,7 @@ public class ScreenMirror implements TextureView.SurfaceTextureListener {
     }
 
     void hideEn() {
+        stopTrack();
         enWanted = false;
         enView.setVisibility(View.GONE);
         releaseEn();
@@ -144,12 +293,16 @@ public class ScreenMirror implements TextureView.SurfaceTextureListener {
         // 不跳到畫面最上面，免得蓋住台標和日期
         float srcTop = oy + y0 * vh;
         float srcBottom = oy + (y0 + h) * vh;
-        boolean above = srcBottom > H - ph - margin * 2;
+        boolean above = srcBottom > H - ph - margin;
         lp.gravity = (above ? android.view.Gravity.TOP : android.view.Gravity.BOTTOM) | android.view.Gravity.LEFT;
         lp.topMargin = above ? Math.max(margin, Math.round(srcTop - ph - margin)) : 0;
-        lp.bottomMargin = above ? 0 : margin;
+        lp.bottomMargin = 0;   // V-53：貼齊螢幕最下緣
         enView.setLayoutParams(lp);
         enView.setVisibility(View.VISIBLE);
+        trackX0 = x0;
+        trackX1 = Math.min(1f, x0 + w);
+        skipTop = above ? lp.topMargin : H - ph;
+        skipBottom = above ? lp.topMargin + ph : H;
 
         float sx = x0 * vw;
         float sy = oy + y0 * vh;
@@ -201,6 +354,7 @@ public class ScreenMirror implements TextureView.SurfaceTextureListener {
     }
 
     void stop() {
+        stopTrack();
         releaseEn();
         try {
             if (display != null) display.release();
