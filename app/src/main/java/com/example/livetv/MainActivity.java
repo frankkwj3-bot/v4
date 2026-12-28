@@ -234,6 +234,7 @@ public class MainActivity extends Activity {
         if (enLine >= EN_ROWS * 2) enLine = 0;
         enTrack = getPreferences(MODE_PRIVATE).getBoolean("enTrack", true);
         leftCut = getPreferences(MODE_PRIVATE).getBoolean("leftCut", true);
+        helpEn = getPreferences(MODE_PRIVATE).getBoolean("helpEn", false);
         setupWebView();
         showWebViewVersion();
         handler.postDelayed(new Runnable() {
@@ -664,6 +665,15 @@ public class MainActivity extends Activity {
         if (helpView != null && helpView.getVisibility() == View.VISIBLE
                 && k != KeyEvent.KEYCODE_VOLUME_UP && k != KeyEvent.KEYCODE_VOLUME_DOWN
                 && k != KeyEvent.KEYCODE_VOLUME_MUTE && k != KeyEvent.KEYCODE_POWER) {
+            // V-55：左 / 右鍵切換中文 / English，其他鍵關閉
+            if (k == KeyEvent.KEYCODE_DPAD_LEFT || k == KeyEvent.KEYCODE_DPAD_RIGHT) {
+                if (e.getAction() == KeyEvent.ACTION_UP) {
+                    helpEn = !helpEn;
+                    getPreferences(MODE_PRIVATE).edit().putBoolean("helpEn", helpEn).apply();
+                    showHelp(helpWhich);
+                }
+                return true;
+            }
             if (e.getAction() == KeyEvent.ACTION_UP) hideHelp();
             return true;
         }
@@ -795,11 +805,11 @@ public class MainActivity extends Activity {
             case M_MAG_LANG: return "左邊放大哪一排：" + MAG_LANGS[magLang] + "　◀ ▶ 換";
             case M_EN: return "下方外文放大：" + (enOn ? "開（確定 = 關）" : "關（確定 = 開）");
             case M_EN_LANG: return "下方放大哪一行：" + enLineName() + "　◀ ▶ 換";
-            case M_LEFT_CUT: return "大字幕不放大下方外文：" + (leftCut ? "開（確定 = 關）" : "關（確定 = 開）");
+            case M_LEFT_CUT: return "左邊大字幕去除外文：" + (leftCut ? "開（確定 = 關）" : "關（確定 = 開）");
             case M_EN_TRACK: return "下方自動跟蹤高低：" + (enTrack ? "開（確定 = 關）" : "關（確定 = 開）");
             case M_EN_POS: return "調整下方放大位置（上下左右移動）";
             case M_EN_SIZE: return "調整下方放大範圍（框高矮、寬窄）";
-            case M_MAG: return "大字幕：" + (magOn ? "開（確定 = 關）" : "關（確定 = 開）");
+            case M_MAG: return "左邊大字幕：" + (magOn ? "開（確定 = 關）" : "關（確定 = 開）");
             case M_POS: return "調整大字幕位置（上下左右移動字）";
             case M_SIZE: return "調整大字幕大小（放大縮小、框寬窄）";
             case M_BLUE: return "抗藍光比例：" + bluePct() + "　◀ ▶ 調整";
@@ -808,15 +818,15 @@ public class MainActivity extends Activity {
             case M_HDMI:
                 if (!HdmiWatcher.supported(this)) return "HDMI 自動切換：這臺電視不支援";
                 return "HDMI 自動切換：" + (HdmiWatcher.enabled(this) ? "開" : "關") + "（確定 = 切換）";
-            case M_KEYS: return "遙控器操作說明";
-            case M_INSTALL: return "安裝說明";
+            case M_KEYS: return "遙控器操作說明（含中英切換）";
+            case M_INSTALL: return "安裝說明（含中英切換）";
             case M_HOME: return "設定開機主頁";
             case M_TVHOME: return "回到電視主頁（Sony / Google TV 主頁）";
             case M_RESET:
                 return SystemClock.elapsedRealtime() < resetArmedUntil
                         ? "恢復原來的設定：再按一次確定就恢復"
                         : "恢復原來的設定（大字幕、抗藍光、畫質、HDMI）";
-            default: return "關閉選單";
+            default: return "關閉選單（或按返回鍵）";
         }
     }
 
@@ -1364,22 +1374,58 @@ public class MainActivity extends Activity {
     static final int HELP_KEYS = 0;
     static final int HELP_INSTALL = 1;
     private TextView helpView;
+    private int helpWhich = HELP_KEYS;
+    boolean helpEn = false;    // V-55：說明畫面用英文
 
     static final String HELP_KEYS_TEXT =
             "遙控器操作說明（防誤觸：平常按鍵都不起作用）\n\n"
             + "長按「確定」約 1 秒（或選單鍵）　叫出功能選單\n"
             + "「播放 / 暫停」鍵　　　　　　　　暫停，再按一次繼續播放\n"
-            + "「倒轉 / 快轉」鍵　　　　　　　　後退 / 前進 10 秒\n\n"
+            + "「倒轉 / 快轉」鍵　　　　　　　　後退 / 前進 10 秒，按住會連續跳\n"
+            + "暫停中：左 / 右 = 後退 / 前進，確定 = 繼續播放\n\n"
             + "在功能選單裡：\n"
             + "上 / 下　　　選擇項目\n"
             + "確定　　　　執行\n"
-            + "左 / 右　　　調抗藍光比例\n"
+            + "左 / 右　　　換語言、調抗藍光、後退 / 前進\n"
             + "返回　　　　關閉選單\n\n"
             + "調大字幕位置 / 大小時：上下左右調整，確定切換位置 / 大小，返回完成\n\n"
-            + "選單裡有：暫停 / 繼續播放、後退 / 前進、大字幕開關、選語言（左邊直排、下方哪一行）、下方外文放大、調位置、調大小、抗藍光、播放情況報告、最高畫質、\n"
+            + "選單裡有：暫停 / 繼續播放、後退 / 前進、左邊大字幕開關、左邊大字幕去除外文、下方自動跟蹤高低、選語言（左邊直排、下方哪一行）、下方外文放大、調位置、調大小、抗藍光、播放情況報告、最高畫質、\n"
             + "HDMI 自動切換、說明、設定開機主頁、回到電視主頁、恢復原來的設定\n\n"
             + "音量、電源照常使用；遙控器的「主頁」鍵也會回到電視主頁\n\n"
-            + "（按任意鍵關閉）";
+            + "（左 / 右鍵 = English　其他鍵關閉）";
+
+    static final String HELP_KEYS_EN =
+            "Remote Control Guide (keys are locked to prevent accidental presses)\n\n"
+            + "Hold OK about 1 second (or MENU)   Open the function menu\n"
+            + "PLAY / PAUSE key   Pause; press again to resume\n"
+            + "REWIND / FAST-FORWARD keys   Back / forward 10 seconds; hold to keep skipping\n"
+            + "While paused: LEFT / RIGHT = back / forward, OK = resume\n\n"
+            + "In the function menu:\n"
+            + "UP / DOWN   Choose an item\n"
+            + "OK   Select\n"
+            + "LEFT / RIGHT   Change language, anti-blue-light level, back / forward\n"
+            + "BACK   Close the menu\n\n"
+            + "When adjusting the subtitle position / size: arrows adjust, OK switches position / size, BACK finishes\n\n"
+            + "Menu items: pause / resume, back / forward, left big subtitles on / off, remove foreign text from left subtitles, "
+            + "choose language (left column, bottom line), bottom subtitle magnifier, auto-track height, position, size, "
+            + "anti-blue-light, playback report, max quality, HDMI auto-switch, guides, set boot home, TV home screen, restore defaults\n\n"
+            + "Volume and power keys work as usual; the HOME key returns to the TV home screen\n\n"
+            + "(LEFT / RIGHT = 中文   any other key closes)";
+
+    static final String HELP_INSTALL_EN =
+            "Installation and Setup\n\n"
+            + "1. Copy the new APK to a USB drive and open it with a file manager to install.\n"
+            + "   If an older version is installed, install over it. Do NOT uninstall first.\n"
+            + "2. First launch: screen capture prompt -> tick \"Don't show again\" -> \"Start now\";\n"
+            + "   file access prompt -> \"Allow\".\n"
+            + "3. TV Manager -> Auto-start: allow this app so it plays automatically at boot.\n"
+            + "4. Backup videos: create a LiveTV folder on the USB drive or TV storage and put mp4 files in it;\n"
+            + "   they play automatically when the network is down.\n"
+            + "5. Playback report: put check.txt (one hc-ping.com URL) in the LiveTV folder\n"
+            + "   or Android/data/com.example.livetv/files. Hold OK -> menu -> \"Show playback report\" to check.\n"
+            + "6. Warning: never press System Reset, or SHIPPING INIT / BOARD INIT in the factory menu.\n\n"
+            + "See the \"Installation and Operation Guide\" PDF for full details.\n"
+            + "(LEFT / RIGHT = 中文   any other key closes)";
 
     static final String HELP_INSTALL_TEXT =
             "安裝與設定說明\n\n"
@@ -1393,7 +1439,7 @@ public class MainActivity extends Activity {
             + "　 或 Android/data/com.example.livetv/files。長按確定 → 功能選單 →「顯示播放情況報告」檢視狀態。\n"
             + "6. 注意：不要按「系統復位」、工廠選單的 SHIPPING INIT / BOARD INIT。\n\n"
             + "完整說明請看「安裝與操作說明」PDF。\n"
-            + "（按任意鍵關閉）";
+            + "（左 / 右鍵 = English　其他鍵關閉）";
 
     private final Runnable autoHideHelp = new Runnable() {
         @Override
@@ -1415,7 +1461,9 @@ public class MainActivity extends Activity {
             helpView.setFocusable(false);
             root.addView(helpView, new FrameLayout.LayoutParams(-1, -1));
         }
-        helpView.setText(which == HELP_INSTALL ? HELP_INSTALL_TEXT : HELP_KEYS_TEXT);
+        helpWhich = which;
+        helpView.setText(which == HELP_INSTALL ? (helpEn ? HELP_INSTALL_EN : HELP_INSTALL_TEXT)
+                : (helpEn ? HELP_KEYS_EN : HELP_KEYS_TEXT));
         helpView.setVisibility(View.VISIBLE);
         helpView.bringToFront();
         handler.removeCallbacks(autoHideHelp);
