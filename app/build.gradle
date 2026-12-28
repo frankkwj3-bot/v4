@@ -10,8 +10,8 @@ android {
         applicationId 'com.example.livetv'
         minSdk 21
         targetSdk 34
-        versionCode 61
-        versionName 'V-60'
+        versionCode 62
+        versionName 'V-61'
         // 改版时间：GitHub 编译当时（台湾时间），显示在功能选单
         def fmt = new java.text.SimpleDateFormat('yyyy-MM-dd HH:mm')
         fmt.setTimeZone(java.util.TimeZone.getTimeZone('Asia/Taipei'))

@@ -235,6 +235,18 @@ public class MainActivity extends Activity {
         enTrack = getPreferences(MODE_PRIVATE).getBoolean("enTrack", true);
         leftCut = getPreferences(MODE_PRIVATE).getBoolean("leftCut", true);
         helpEn = getPreferences(MODE_PRIVATE).getBoolean("helpEn", false);
+        if (getPreferences(MODE_PRIVATE).getBoolean("pauseAfterReset", false)) {
+            getPreferences(MODE_PRIVATE).edit().remove("pauseAfterReset").apply();
+            handler.postDelayed(new Runnable() {
+                int tries = 0;
+                @Override
+                public void run() {
+                    // 等直播載入、放大框排好再暫停
+                    if (!userPaused && !inBackup && !fallback) togglePause();
+                    else if (inBackup && ++tries < 6) handler.postDelayed(this, 5000);
+                }
+            }, 12000);
+        }
         setupWebView();
         showWebViewVersion();
         handler.postDelayed(new Runnable() {
@@ -796,7 +808,7 @@ public class MainActivity extends Activity {
     static final int M_LANG = 0, M_PAUSE = 1, M_SEEK = 2, M_MAG = 3, M_MAG_LANG = 4, M_POS = 5, M_SIZE = 6,
             M_LEFT_CUT = 7, M_EN = 8, M_EN_LANG = 9, M_EN_TRACK = 10, M_EN_POS = 11, M_EN_SIZE = 12,
             M_BLUE = 13, M_INFO = 14, M_HQ = 15, M_HDMI = 16,
-            M_KEYS = 17, M_INSTALL = 18, M_HOME = 19, M_TVHOME = 20, M_RESET = 21, M_CLOSE = 22, M_COUNT = 23;
+            M_KEYS = 17, M_INSTALL = 18, M_HOME = 19, M_TVHOME = 20, M_SAVE_DEF = 21, M_RESET = 22, M_CLOSE = 23, M_COUNT = 24;
 
     // ===== V-60：選單 / 說明可以切換英文 =====
     static final String[] MAG_LANGS_EN = {"Traditional Chinese", "Simplified Chinese", "Japanese", "Korean"};
@@ -840,6 +852,10 @@ public class MainActivity extends Activity {
             case M_INSTALL: return "Installation guide (Chinese / English)";
             case M_HOME: return "Set as boot home screen";
             case M_TVHOME: return "Go to TV home screen (Sony / Google TV)";
+            case M_SAVE_DEF:
+                return SystemClock.elapsedRealtime() < saveArmedUntil
+                        ? "Save current layout as defaults: press OK again to confirm"
+                        : "Save current sizes / positions as the defaults";
             case M_RESET:
                 return SystemClock.elapsedRealtime() < resetArmedUntil
                         ? "Restore defaults: press OK again to confirm"
@@ -879,6 +895,10 @@ public class MainActivity extends Activity {
             case M_INSTALL: return "安裝說明（含中英切換）";
             case M_HOME: return "設定開機主頁";
             case M_TVHOME: return "回到電視主頁（Sony / Google TV 主頁）";
+            case M_SAVE_DEF:
+                return SystemClock.elapsedRealtime() < saveArmedUntil
+                        ? "把目前的大小位置存成原來的設定：再按一次確定就存"
+                        : "把目前的大小位置存成原來的設定";
             case M_RESET:
                 return SystemClock.elapsedRealtime() < resetArmedUntil
                         ? "恢復原來的設定：再按一次確定就恢復"
@@ -1073,12 +1093,40 @@ public class MainActivity extends Activity {
      * 恢復原來的設定：大字幕開、位置大小回到預設、抗藍光關、最高畫質回到自動、HDMI 自動切換開。
      * 不會動到：播放情況報告的網址（check.txt）、開機自動播放、截圖權限、備用影片。
      */
+    // ===== V-61：把目前的大小位置存成「原來的設定」 =====
+    static final String[] DEF_FLOATS = {"ms3", "mx3", "mw3", "my3", "ex1", "ey1", "ew1", "eh1"};
+    static final String[] DEF_INTS = {"blue", "magLang", "enLine"};
+    static final String[] DEF_BOOLS = {"magOn3", "enOn1", "enTrack", "leftCut"};
+    private long saveArmedUntil = 0;
+
+    private void saveAsDefaults() {
+        android.content.SharedPreferences.Editor d = getSharedPreferences("defaults", MODE_PRIVATE).edit().clear();
+        d.putFloat("ms3", magScale).putFloat("mx3", magX).putFloat("mw3", magW).putFloat("my3", magY);
+        d.putFloat("ex1", enX).putFloat("ey1", clamp(enY + trackDy, 0f, 0.95f)).putFloat("ew1", enW).putFloat("eh1", enH);
+        d.putInt("blue", blueLevel).putInt("magLang", magLang).putInt("enLine", enLine);
+        d.putBoolean("magOn3", magOn).putBoolean("enOn1", enOn).putBoolean("enTrack", enTrack).putBoolean("leftCut", leftCut);
+        d.putBoolean("saved", true).apply();
+        Toast.makeText(this, helpEn ? "Saved. \"Restore defaults\" will come back to this layout."
+                : "已存好。以後「恢復原來的設定」就會回到現在這個樣子", Toast.LENGTH_LONG).show();
+    }
+
     private void resetSettings() {
         getPreferences(MODE_PRIVATE).edit()
                 .remove("ms3").remove("mx3").remove("mw3").remove("my3")
                 .remove("magOn3").remove("blue")
                 .remove("enOn1").remove("ex1").remove("ey1").remove("ew1").remove("eh1")
                 .remove("magLang").remove("enLine").remove("enTrack").remove("leftCut").apply();
+        // V-61：有存過「原來的設定」就用存的那一份
+        android.content.SharedPreferences def = getSharedPreferences("defaults", MODE_PRIVATE);
+        if (def.getBoolean("saved", false)) {
+            android.content.SharedPreferences.Editor e = getPreferences(MODE_PRIVATE).edit();
+            for (String k : DEF_FLOATS) if (def.contains(k)) e.putFloat(k, def.getFloat(k, 0f));
+            for (String k : DEF_INTS) if (def.contains(k)) e.putInt(k, def.getInt(k, 0));
+            for (String k : DEF_BOOLS) if (def.contains(k)) e.putBoolean(k, def.getBoolean(k, true));
+            e.apply();
+        }
+        // V-61：恢復後先暫停，方便馬上調整
+        getPreferences(MODE_PRIVATE).edit().putBoolean("pauseAfterReset", true).apply();
         leftCut = true;
         enTrack = true;
         trackDy = 0f;
@@ -1250,6 +1298,15 @@ public class MainActivity extends Activity {
             case M_HOME:
                 hideMenu();
                 showHomeSetupDialog();
+                break;
+            case M_SAVE_DEF:
+                if (SystemClock.elapsedRealtime() < saveArmedUntil) {
+                    saveArmedUntil = 0;
+                    saveAsDefaults();
+                } else {
+                    saveArmedUntil = SystemClock.elapsedRealtime() + 5000;
+                }
+                drawMenu();
                 break;
             case M_RESET:
                 if (SystemClock.elapsedRealtime() < resetArmedUntil) {
