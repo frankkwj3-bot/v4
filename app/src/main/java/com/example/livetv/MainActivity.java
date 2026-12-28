@@ -790,16 +790,73 @@ public class MainActivity extends Activity {
     }
 
     private TextView menuView, adjustView;
-    private int menuIdx = 0;
+    private int menuIdx = M_PAUSE;
     private int adjustMode = 0;          // 0 = 沒有；1 = 調位置；2 = 調大小
     private boolean okLongFired = false;
-    static final int M_PAUSE = 0, M_SEEK = 1, M_MAG = 2, M_MAG_LANG = 3, M_POS = 4, M_SIZE = 5,
-            M_LEFT_CUT = 6, M_EN = 7, M_EN_LANG = 8, M_EN_TRACK = 9, M_EN_POS = 10, M_EN_SIZE = 11,
-            M_BLUE = 12, M_INFO = 13, M_HQ = 14, M_HDMI = 15,
-            M_KEYS = 16, M_INSTALL = 17, M_HOME = 18, M_TVHOME = 19, M_RESET = 20, M_CLOSE = 21, M_COUNT = 22;
+    static final int M_LANG = 0, M_PAUSE = 1, M_SEEK = 2, M_MAG = 3, M_MAG_LANG = 4, M_POS = 5, M_SIZE = 6,
+            M_LEFT_CUT = 7, M_EN = 8, M_EN_LANG = 9, M_EN_TRACK = 10, M_EN_POS = 11, M_EN_SIZE = 12,
+            M_BLUE = 13, M_INFO = 14, M_HQ = 15, M_HDMI = 16,
+            M_KEYS = 17, M_INSTALL = 18, M_HOME = 19, M_TVHOME = 20, M_RESET = 21, M_CLOSE = 22, M_COUNT = 23;
+
+    // ===== V-60：選單 / 說明可以切換英文 =====
+    static final String[] MAG_LANGS_EN = {"Traditional Chinese", "Simplified Chinese", "Japanese", "Korean"};
+    static final String[] EN_HINT_L_EN = {"English", "German", "French", "Spanish", "Portuguese", "Indonesian",
+            "Ukrainian", "Bulgarian", "Telugu", "Punjabi", "Thai", "other", "other", "other", "other"};
+    static final String[] EN_HINT_R_EN = {"Vietnamese", "Indonesian / Malay", "Hungarian", "Polish", "Romanian",
+            "Italian / Czech", "Mongolian", "Russian", "Hindi", "Persian", "Arabic", "other", "other", "other", "other"};
+
+    String enLineNameEn() {
+        int col = enLine / EN_ROWS, row = enLine % EN_ROWS;
+        return (col == 0 ? "left" : "right") + " column, line " + (row + 1) + " (usually "
+                + (col == 0 ? EN_HINT_L_EN[row] : EN_HINT_R_EN[row]) + ")";
+    }
+
+    private static String onOff(boolean on) {
+        return on ? "ON (OK = off)" : "OFF (OK = on)";
+    }
+
+    private String menuLabelEn(int i) {
+        switch (i) {
+            case M_LANG: return "Language: English   \u25C0 \u25B6 中文";
+            case M_PAUSE: return userPaused ? "Resume (paused now)" : "Pause";
+            case M_SEEK: return "Back / forward " + SEEK_SEC + " s   \u25C0 \u25B6 (OK = jump to live)";
+            case M_MAG: return "Left big subtitles: " + onOff(magOn);
+            case M_MAG_LANG: return "Left column to magnify: " + MAG_LANGS_EN[magLang] + "   \u25C0 \u25B6 change";
+            case M_POS: return "Adjust big subtitle position (move text)";
+            case M_SIZE: return "Adjust big subtitle size (zoom, frame width)";
+            case M_LEFT_CUT: return "Remove foreign text from left subtitles: " + onOff(leftCut);
+            case M_EN: return "Bottom subtitle magnifier: " + onOff(enOn);
+            case M_EN_LANG: return "Bottom line to magnify: " + enLineNameEn() + "   \u25C0 \u25B6 change";
+            case M_EN_TRACK: return "Bottom auto-track height: " + onOff(enTrack);
+            case M_EN_POS: return "Adjust bottom position (move; can pick any language)";
+            case M_EN_SIZE: return "Adjust bottom range (frame height, width)";
+            case M_BLUE: return "Anti-blue-light: " + bluePct() + "   \u25C0 \u25B6 adjust";
+            case M_INFO: return "Show playback report (quality, network)";
+            case M_HQ: return "Max quality: " + (hq1080() ? "1080p" : "720p") + " (OK = switch)";
+            case M_HDMI:
+                if (!HdmiWatcher.supported(this)) return "HDMI auto-switch: not supported on this TV";
+                return "HDMI auto-switch: " + (HdmiWatcher.enabled(this) ? "ON" : "OFF") + " (OK = switch)";
+            case M_KEYS: return "Remote control guide (Chinese / English)";
+            case M_INSTALL: return "Installation guide (Chinese / English)";
+            case M_HOME: return "Set as boot home screen";
+            case M_TVHOME: return "Go to TV home screen (Sony / Google TV)";
+            case M_RESET:
+                return SystemClock.elapsedRealtime() < resetArmedUntil
+                        ? "Restore defaults: press OK again to confirm"
+                        : "Restore defaults (subtitles, anti-blue-light, quality, HDMI)";
+            default: return "Close menu (or press BACK)";
+        }
+    }
+
+    private void toggleUiLang() {
+        helpEn = !helpEn;
+        getPreferences(MODE_PRIVATE).edit().putBoolean("helpEn", helpEn).apply();
+    }
 
     private String menuLabel(int i) {
+        if (helpEn) return menuLabelEn(i);
         switch (i) {
+            case M_LANG: return "介面語言：中文　◀ ▶ English";
             case M_PAUSE: return userPaused ? "繼續播放（目前暫停中）" : "暫停播放";
             case M_SEEK: return "後退 / 前進 " + SEEK_SEC + " 秒　◀ ▶（確定 = 回到直播最新畫面）";
             case M_MAG_LANG: return "左邊放大哪一排：" + MAG_LANGS[magLang] + "　◀ ▶ 換";
@@ -875,8 +932,14 @@ public class MainActivity extends Activity {
     };
 
     private void drawMenu() {
-        StringBuilder b = new StringBuilder("功能選單　（上下選擇，確定執行，返回關閉）\n");
-        b.append("目前版本：").append(appVersion()).append("　改版時間：").append(buildDate()).append("\n\n");
+        StringBuilder b = new StringBuilder();
+        if (helpEn) {
+            b.append("Function Menu   (UP/DOWN choose, OK select, BACK close)\n");
+            b.append("Version: ").append(appVersion()).append("   Built: ").append(buildDate()).append("\n\n");
+        } else {
+            b.append("功能選單　（上下選擇，確定執行，返回關閉）\n");
+            b.append("目前版本：").append(appVersion()).append("　改版時間：").append(buildDate()).append("\n\n");
+        }
         for (int i = 0; i < M_COUNT; i++) {
             b.append(i == menuIdx ? "▶ " : "　 ").append(menuLabel(i)).append("\n");
         }
@@ -1065,6 +1128,7 @@ public class MainActivity extends Activity {
             case KeyEvent.KEYCODE_DPAD_LEFT:
             case KeyEvent.KEYCODE_DPAD_RIGHT:
                 if (menuIdx == M_BLUE) changeBlue(k == KeyEvent.KEYCODE_DPAD_RIGHT ? 1 : -1);
+                if (menuIdx == M_LANG) { toggleUiLang(); drawMenu(); }
                 if (menuIdx == M_SEEK) seekBy(k == KeyEvent.KEYCODE_DPAD_RIGHT ? SEEK_SEC : -SEEK_SEC);
                 if (menuIdx == M_MAG_LANG || menuIdx == M_EN_LANG) {
                     // V-52：換語言時把選單收起來，才看得到放大的結果
@@ -1115,6 +1179,10 @@ public class MainActivity extends Activity {
                 break;
             case M_EN:
                 toggleEn();
+                drawMenu();
+                break;
+            case M_LANG:
+                toggleUiLang();
                 drawMenu();
                 break;
             case M_LEFT_CUT:
@@ -1220,7 +1288,14 @@ public class MainActivity extends Activity {
             root.addView(adjustView, lp);
         }
         String t;
-        if (mode == 1) t = "調整位置：▲▼◀▶ 移動大字幕裡的字　｜　確定 = 改調大小　｜　返回 = 完成";
+        if (helpEn) {
+            if (mode == 1) t = "Position: arrows move the text   |   OK = size   |   BACK = done";
+            else if (mode == 2) t = "Size: UP/DOWN zoom   LEFT/RIGHT frame width   |   OK = position   |   BACK = done";
+            else if (mode == 5) t = "Left: " + MAG_LANGS_EN[magLang] + "   |   LEFT/RIGHT change   |   OK / BACK = done";
+            else if (mode == 6) t = "Bottom: " + enLineNameEn() + "   |   LEFT/RIGHT change line   UP/DOWN fine-tune   |   OK / BACK = done";
+            else if (mode == 3) t = "Bottom position: arrows move   |   OK = range   |   BACK = done";
+            else t = "Bottom range: UP/DOWN taller / shorter   LEFT/RIGHT narrower / wider   |   OK = position   |   BACK = done";
+        } else if (mode == 1) t = "調整位置：▲▼◀▶ 移動大字幕裡的字　｜　確定 = 改調大小　｜　返回 = 完成";
         else if (mode == 2) t = "調整大小：▲▼ 放大縮小　◀▶ 框變窄變寬　｜　確定 = 改調位置　｜　返回 = 完成";
         else if (mode == 5) t = "左邊放大：" + MAG_LANGS[magLang] + "　｜　◀ ▶ 換語言　｜　確定 / 返回 = 完成";
         else if (mode == 6) t = "下方放大：" + enLineName() + "　｜　◀ ▶ 換一行　▲▼ 微調高低　｜　確定 / 返回 = 完成";
@@ -1465,11 +1540,34 @@ public class MainActivity extends Activity {
         helpWhich = which;
         helpView.setText(which == HELP_INSTALL ? (helpEn ? HELP_INSTALL_EN : HELP_INSTALL_TEXT)
                 : (helpEn ? HELP_KEYS_EN : HELP_KEYS_TEXT));
+        helpView.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 22);
         helpView.setVisibility(View.VISIBLE);
         helpView.bringToFront();
+        helpFitTries = 0;
+        helpView.post(fitHelp);
         handler.removeCallbacks(autoHideHelp);
         handler.postDelayed(autoHideHelp, 60000);   // 一分鐘沒按鍵自動關掉
     }
+
+    /** V-60：說明畫面放不下就把字縮小，整頁一次看完 */
+    private int helpFitTries = 0;
+    private final Runnable fitHelp = new Runnable() {
+        @Override
+        public void run() {
+            if (helpView == null || helpView.getVisibility() != View.VISIBLE) return;
+            android.text.Layout l = helpView.getLayout();
+            int h = helpView.getHeight();
+            if (l == null || h <= 0) {
+                if (helpFitTries++ < 12) helpView.post(this);
+                return;
+            }
+            int need = l.getHeight() + helpView.getPaddingTop() + helpView.getPaddingBottom();
+            if (need > h && helpFitTries++ < 20) {
+                helpView.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, helpView.getTextSize() * 0.92f);
+                helpView.post(this);
+            }
+        }
+    };
 
     private void hideHelp() {
         handler.removeCallbacks(autoHideHelp);
