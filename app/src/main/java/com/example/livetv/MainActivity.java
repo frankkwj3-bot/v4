@@ -135,10 +135,45 @@ public class MainActivity extends Activity {
     // =================================================
 
     static final String ORIGIN = "https://livetv.local";
-    static final String FALLBACK_URL = "https://m.youtube.com/watch?v=ZzWBpGwKoaI";
-    // V-70：直播改播無上師官網（使用者指定的網址）；功能選單可以切回 YouTube
-    static final String SITE_URL = "https://suprememastertv.com/ch1/max/";
-    boolean siteMode = true;
+    // V-80：連接網址可以在功能選單設定。YouTube 網址 → 原來的嵌入播放（省資源）；
+    // 其他網址（例如無上師官網）→ 網頁模式（比較吃資源，512MB 的電視可能跑不動）
+    static final String DEFAULT_URL = "https://www.youtube.com/watch?v=ZzWBpGwKoaI";
+    static final String SITE_URL_EXAMPLE = "https://suprememastertv.com/ch1/max/";
+    String liveUrl = DEFAULT_URL;
+    String videoId = "ZzWBpGwKoaI";
+    String FALLBACK_URL = "https://m.youtube.com/watch?v=ZzWBpGwKoaI";
+    String SITE_URL = DEFAULT_URL;
+    boolean siteMode = false;
+
+    /** 從 YouTube 網址取出影片 ID；不是 YouTube 回傳 null */
+    static String youtubeId(String url) {
+        try {
+            Uri u = Uri.parse(url.trim());
+            String host = u.getHost() == null ? "" : u.getHost().toLowerCase();
+            String id = null;
+            if (host.equals("youtu.be")) id = u.getLastPathSegment();
+            else if (host.equals("youtube.com") || host.endsWith(".youtube.com")) {
+                id = u.getQueryParameter("v");
+                java.util.List<String> seg = u.getPathSegments();
+                if (id == null && seg.size() >= 2 && ("live".equals(seg.get(0)) || "embed".equals(seg.get(0))
+                        || "shorts".equals(seg.get(0)))) id = seg.get(1);
+            }
+            if (id != null && id.matches("[A-Za-z0-9_-]{6,20}")) return id;
+        } catch (Exception ignored) {
+        }
+        return null;
+    }
+
+    private void applyLiveUrl(String url) {
+        liveUrl = url;
+        String id = youtubeId(url);
+        siteMode = id == null;
+        if (id != null) videoId = id;
+        FALLBACK_URL = "https://m.youtube.com/watch?v=" + videoId;
+        SITE_URL = url;
+        siteJs = null;
+        embedFails = 0;
+    }
 
     static final long CHECK_EVERY_MS = 30000;   // 每 30 秒檢查一次
     static final long STALL_LIMIT_MS = 90000;   // 超過 90 秒沒在播放就重新載入
@@ -238,7 +273,7 @@ public class MainActivity extends Activity {
         enTrack = getPreferences(MODE_PRIVATE).getBoolean("enTrack", true);
         leftCut = getPreferences(MODE_PRIVATE).getBoolean("leftCut", true);
         helpEn = getPreferences(MODE_PRIVATE).getBoolean("helpEn", false);
-        siteMode = getPreferences(MODE_PRIVATE).getBoolean("srcSite", true);
+        applyLiveUrl(getPreferences(MODE_PRIVATE).getString("liveUrl", DEFAULT_URL));
         if (getPreferences(MODE_PRIVATE).getBoolean("pauseAfterReset", false)) {
             getPreferences(MODE_PRIVATE).edit().remove("pauseAfterReset").apply();
             handler.postDelayed(new Runnable() {
@@ -541,6 +576,7 @@ public class MainActivity extends Activity {
         fallback = false;
         String html = readAsset("player.html")
                 .replace("__CHANNEL__", CHANNEL_ID)
+                .replace("__VID__", videoId)
                 .replace("__ORIGIN__", ORIGIN)
                 .replace("__MAG_ON__", "false")   // 不再開第二個播放器
                 .replace("__MAG_SCALE__", String.valueOf(magScale))
@@ -820,10 +856,10 @@ public class MainActivity extends Activity {
     private int menuIdx = M_PAUSE;
     private int adjustMode = 0;          // 0 = 沒有；1 = 調位置；2 = 調大小
     private boolean okLongFired = false;
-    static final int M_LANG = 0, M_PAUSE = 1, M_SEEK = 2, M_SRC = 3, M_MAG = 4, M_MAG_LANG = 5, M_POS = 6, M_SIZE = 7,
-            M_LEFT_CUT = 8, M_EN = 9, M_EN_LANG = 10, M_EN_TRACK = 11, M_EN_POS = 12, M_EN_SIZE = 13,
-            M_BLUE = 14, M_INFO = 15, M_HQ = 16, M_HDMI = 17,
-            M_KEYS = 18, M_INSTALL = 19, M_HOME = 20, M_TVHOME = 21, M_SAVE_DEF = 22, M_RESET = 23, M_CLOSE = 24, M_COUNT = 25;
+    static final int M_URL_SET = 0, M_URL_SHOW = 1, M_LANG = 2, M_PAUSE = 3, M_SEEK = 4, M_MAG = 5, M_MAG_LANG = 6,
+            M_POS = 7, M_SIZE = 8, M_LEFT_CUT = 9, M_EN = 10, M_EN_LANG = 11, M_EN_TRACK = 12, M_EN_POS = 13,
+            M_EN_SIZE = 14, M_BLUE = 15, M_INFO = 16, M_HQ = 17, M_HDMI = 18, M_KEYS = 19, M_INSTALL = 20,
+            M_HOME = 21, M_TVHOME = 22, M_SAVE_DEF = 23, M_RESET = 24, M_CLOSE = 25, M_COUNT = 26;
 
     // ===== V-60：選單 / 說明可以切換英文 =====
     static final String[] MAG_LANGS_EN = {"Traditional Chinese", "Simplified Chinese", "Japanese", "Korean"};
@@ -846,7 +882,8 @@ public class MainActivity extends Activity {
         switch (i) {
             case M_LANG: return "Language: English   \u25C0 \u25B6 中文";
             case M_PAUSE: return userPaused ? "Resume (paused now)" : "Pause";
-            case M_SRC: return "Live source: " + (siteMode ? "SupremeMasterTV website (OK = YouTube)" : "YouTube (OK = website)");
+            case M_URL_SET: return "Set live URL (OK = enter a new address)";
+            case M_URL_SHOW: return "Show current URL" + (siteMode ? " (website mode)" : " (YouTube)");
             case M_SEEK: return "Back / forward " + SEEK_SEC + " s   \u25C0 \u25B6 (OK = jump to live)";
             case M_MAG: return "Left big subtitles: " + onOff(magOn);
             case M_MAG_LANG: return "Left column to magnify: " + MAG_LANGS_EN[magLang] + "   \u25C0 \u25B6 change";
@@ -880,6 +917,50 @@ public class MainActivity extends Activity {
         }
     }
 
+    /** V-80：用遙控器輸入新的連接網址（電視會跳出螢幕鍵盤） */
+    private void askLiveUrl() {
+        final android.widget.EditText ed = new android.widget.EditText(this);
+        ed.setSingleLine(true);
+        ed.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_VARIATION_URI);
+        ed.setText(liveUrl);
+        ed.setSelectAllOnFocus(true);
+        new android.app.AlertDialog.Builder(this)
+                .setTitle(helpEn ? "Set live URL" : "設定連接網址")
+                .setMessage(helpEn
+                        ? "YouTube address = light (works on 512MB TVs). Other website = heavier.\nDefault: " + DEFAULT_URL
+                        : "YouTube 網址：省資源，雜牌電視也能播。\n其他網站（例如 " + SITE_URL_EXAMPLE + "）：比較吃資源，512MB 電視可能播不動。\n預設：" + DEFAULT_URL)
+                .setView(ed)
+                .setPositiveButton(helpEn ? "OK" : "確定", new android.content.DialogInterface.OnClickListener() {
+                    @Override
+                    public void onClick(android.content.DialogInterface d, int w) {
+                        setLiveUrl(ed.getText().toString());
+                    }
+                })
+                .setNeutralButton(helpEn ? "Default" : "恢復預設", new android.content.DialogInterface.OnClickListener() {
+                    @Override
+                    public void onClick(android.content.DialogInterface d, int w) {
+                        setLiveUrl(DEFAULT_URL);
+                    }
+                })
+                .setNegativeButton(helpEn ? "Cancel" : "取消", null)
+                .show();
+    }
+
+    private void setLiveUrl(String url) {
+        url = url == null ? "" : url.trim();
+        if (!url.startsWith("http://") && !url.startsWith("https://")) {
+            if (url.length() > 3 && url.contains(".")) url = "https://" + url;
+            else {
+                Toast.makeText(this, helpEn ? "Not a valid address" : "網址不對，沒有改", Toast.LENGTH_LONG).show();
+                return;
+            }
+        }
+        getPreferences(MODE_PRIVATE).edit().putString("liveUrl", url).apply();
+        applyLiveUrl(url);
+        Toast.makeText(this, (helpEn ? "Live URL set:\n" : "已設定連接網址：\n") + url, Toast.LENGTH_LONG).show();
+        if (!inBackup) loadPlayer();
+    }
+
     private void toggleUiLang() {
         helpEn = !helpEn;
         getPreferences(MODE_PRIVATE).edit().putBoolean("helpEn", helpEn).apply();
@@ -889,7 +970,8 @@ public class MainActivity extends Activity {
         if (helpEn) return menuLabelEn(i);
         switch (i) {
             case M_LANG: return "介面語言：中文　◀ ▶ English";
-            case M_SRC: return "直播來源：" + (siteMode ? "無上師官網（確定 = 改 YouTube）" : "YouTube（確定 = 改官網）");
+            case M_URL_SET: return "設定連接網址（確定 = 輸入新網址）";
+            case M_URL_SHOW: return "顯示目前網址" + (siteMode ? "（網頁模式）" : "（YouTube）");
             case M_PAUSE: return userPaused ? "繼續播放（目前暫停中）" : "暫停播放";
             case M_SEEK: return "後退 / 前進 " + SEEK_SEC + " 秒　◀ ▶（確定 = 回到直播最新畫面）";
             case M_MAG_LANG: return "左邊放大哪一排：" + MAG_LANGS[magLang] + "　◀ ▶ 換";
@@ -1254,14 +1336,14 @@ public class MainActivity extends Activity {
                 toggleUiLang();
                 drawMenu();
                 break;
-            case M_SRC:
-                siteMode = !siteMode;
-                getPreferences(MODE_PRIVATE).edit().putBoolean("srcSite", siteMode).apply();
-                embedFails = 0;
-                siteJs = null;
+            case M_URL_SHOW:
+                Toast.makeText(this, (helpEn ? "Current URL:\n" : "目前網址：\n") + liveUrl
+                        + (siteMode ? (helpEn ? "\n(website mode)" : "\n（網頁模式，比較吃資源）")
+                        : (helpEn ? "\n(YouTube embedded player)" : "\n（YouTube 嵌入播放）")), Toast.LENGTH_LONG).show();
+                break;
+            case M_URL_SET:
                 hideMenu();
-                Toast.makeText(this, siteMode ? "直播來源：無上師官網" : "直播來源：YouTube", Toast.LENGTH_SHORT).show();
-                if (!inBackup) loadPlayer();
+                askLiveUrl();
                 break;
             case M_LEFT_CUT:
                 leftCut = !leftCut;
@@ -1513,7 +1595,7 @@ public class MainActivity extends Activity {
             if (inBackup) {
                 infoView.setText("目前播放：備用影片（直播網路太慢或中斷，每 3 分鐘會再試）\n" + hb);
             } else if (fallback) {
-                infoView.setText((siteMode ? "目前播放：無上師官網 " + SITE_URL + "（看不到畫質）\n"
+                infoView.setText((siteMode ? "目前播放：網頁 " + SITE_URL + "（看不到畫質）\n"
                         : "目前播放：YouTube 網頁模式（看不到畫質）\n") + hb);
             } else {
                 web.evaluateJavascript("qualityInfo()", new ValueCallback<String>() {
