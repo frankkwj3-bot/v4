@@ -882,7 +882,7 @@ public class MainActivity extends Activity {
         switch (i) {
             case M_LANG: return "Language: English   \u25C0 \u25B6 中文";
             case M_PAUSE: return userPaused ? "Resume (paused now)" : "Pause";
-            case M_URL_SET: return "Set live URL (OK = choose one of two)";
+            case M_URL_SET: return "Set live URL (OK = choose from list)";
             case M_URL_SHOW: return "Show current URL" + (siteMode ? " (website mode)" : " (YouTube)");
             case M_SEEK: return "Back / forward " + SEEK_SEC + " s   \u25C0 \u25B6 (OK = jump to live)";
             case M_MAG: return "Left big subtitles: " + onOff(magOn);
@@ -917,22 +917,48 @@ public class MainActivity extends Activity {
         }
     }
 
-    /** V-81：不用打字，直接從兩個網址選一個 */
+    // V-82：可以選的網址（不用打字）。第 1 個 = YouTube 直播（預設）；其他 = 無上師官網（網頁模式，較吃資源）
+    static final String[] URL_LIST = {
+            DEFAULT_URL,
+            "https://suprememastertv.com/webtv/",
+            "https://suprememastertv.com/max/",
+            "https://suprememastertv.com/ch1/max/",
+            "https://suprememastertv.com/gb1/max/",
+            "https://suprememastertv.com/en1/max/",
+    };
+    static final String[] URL_NAMES = {
+            "YouTube 直播（預設，省資源，雜牌電視也能播）",
+            "官網直播（webtv）",
+            "官網 Max",
+            "官網 Max（繁體中文頁）",
+            "官網 Max（簡體中文頁）",
+            "官網 Max（英文頁）",
+    };
+    static final String[] URL_NAMES_EN = {
+            "YouTube live (default, light — works on 512MB TVs)",
+            "Official website live (webtv)",
+            "Official website Max",
+            "Official Max (Traditional Chinese page)",
+            "Official Max (Simplified Chinese page)",
+            "Official Max (English page)",
+    };
+
+    /** V-82：不用打字，從清單選一個網址 */
     private void askLiveUrl() {
-        final String[] urls = {DEFAULT_URL, SITE_URL_EXAMPLE};
-        String[] names = helpEn
-                ? new String[]{"1. YouTube live (default, light — works on 512MB TVs)\n" + DEFAULT_URL,
-                "2. SupremeMasterTV website (heavier — Sony recommended)\n" + SITE_URL_EXAMPLE}
-                : new String[]{"1. YouTube 直播（預設，省資源，雜牌電視也能播）\n" + DEFAULT_URL,
-                "2. 無上師官網（比較吃資源，建議 Sony 用）\n" + SITE_URL_EXAMPLE};
-        int cur = liveUrl.equals(SITE_URL_EXAMPLE) ? 1 : (liveUrl.equals(DEFAULT_URL) ? 0 : -1);
+        String[] names = new String[URL_LIST.length];
+        int cur = -1;
+        for (int i = 0; i < URL_LIST.length; i++) {
+            names[i] = (i + 1) + ". " + (helpEn ? URL_NAMES_EN[i] : URL_NAMES[i]) + "\n" + URL_LIST[i];
+            if (URL_LIST[i].equals(liveUrl)) cur = i;
+        }
         new android.app.AlertDialog.Builder(this)
-                .setTitle(helpEn ? "Set live URL (UP/DOWN choose, OK select)" : "設定連接網址（上下選擇，按確定）")
+                .setTitle(helpEn ? "Set live URL (UP/DOWN choose, OK select; 2-6 need a stronger TV)"
+                        : "設定連接網址（上下選擇，按確定；2～6 是官網，比較吃資源，建議 Sony 用）")
                 .setSingleChoiceItems(names, cur, new android.content.DialogInterface.OnClickListener() {
                     @Override
                     public void onClick(android.content.DialogInterface d, int which) {
                         d.dismiss();
-                        if (!urls[which].equals(liveUrl)) setLiveUrl(urls[which]);
+                        if (!URL_LIST[which].equals(liveUrl)) setLiveUrl(URL_LIST[which]);
                         else Toast.makeText(MainActivity.this, helpEn ? "No change" : "網址沒有改變", Toast.LENGTH_SHORT).show();
                     }
                 })
@@ -964,7 +990,7 @@ public class MainActivity extends Activity {
         if (helpEn) return menuLabelEn(i);
         switch (i) {
             case M_LANG: return "介面語言：中文　◀ ▶ English";
-            case M_URL_SET: return "設定連接網址（確定 = 從兩個網址選一個）";
+            case M_URL_SET: return "設定連接網址（確定 = 從清單選一個）";
             case M_URL_SHOW: return "顯示目前網址" + (siteMode ? "（網頁模式）" : "（YouTube）");
             case M_PAUSE: return userPaused ? "繼續播放（目前暫停中）" : "暫停播放";
             case M_SEEK: return "後退 / 前進 " + SEEK_SEC + " 秒　◀ ▶（確定 = 回到直播最新畫面）";
