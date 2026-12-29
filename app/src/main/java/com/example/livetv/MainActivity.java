@@ -136,6 +136,9 @@ public class MainActivity extends Activity {
 
     static final String ORIGIN = "https://livetv.local";
     static final String FALLBACK_URL = "https://m.youtube.com/watch?v=ZzWBpGwKoaI";
+    // V-70：直播改播無上師官網（使用者指定的網址）；功能選單可以切回 YouTube
+    static final String SITE_URL = "https://suprememastertv.com/ch1/max/";
+    boolean siteMode = true;
 
     static final long CHECK_EVERY_MS = 30000;   // 每 30 秒檢查一次
     static final long STALL_LIMIT_MS = 90000;   // 超過 90 秒沒在播放就重新載入
@@ -235,6 +238,7 @@ public class MainActivity extends Activity {
         enTrack = getPreferences(MODE_PRIVATE).getBoolean("enTrack", true);
         leftCut = getPreferences(MODE_PRIVATE).getBoolean("leftCut", true);
         helpEn = getPreferences(MODE_PRIVATE).getBoolean("helpEn", false);
+        siteMode = getPreferences(MODE_PRIVATE).getBoolean("srcSite", true);
         if (getPreferences(MODE_PRIVATE).getBoolean("pauseAfterReset", false)) {
             getPreferences(MODE_PRIVATE).edit().remove("pauseAfterReset").apply();
             handler.postDelayed(new Runnable() {
@@ -517,7 +521,8 @@ public class MainActivity extends Activity {
         String scheme = u.getScheme() == null ? "" : u.getScheme().toLowerCase();
         boolean ok = scheme.startsWith("http")
                 && (host.equals("youtube.com") || host.endsWith(".youtube.com")
-                || host.endsWith(".google.com"));
+                || host.endsWith(".google.com")
+                || (siteMode && (host.equals("suprememastertv.com") || host.endsWith(".suprememastertv.com"))));
         return !ok;
     }
 
@@ -529,7 +534,7 @@ public class MainActivity extends Activity {
             if (pauseView != null) pauseView.setVisibility(View.GONE);
         }
         lastPlaying = SystemClock.elapsedRealtime();
-        if (embedFails >= 2) {
+        if (siteMode || embedFails >= 2) {
             loadFallback();
             return;
         }
@@ -551,7 +556,8 @@ public class MainActivity extends Activity {
         fallback = true;
         fallbackStalls = 0;
         lastPlaying = SystemClock.elapsedRealtime();
-        web.loadUrl(FALLBACK_URL);
+        siteJs = null;
+        web.loadUrl(siteMode ? SITE_URL : FALLBACK_URL);
     }
 
     private final Runnable reloadTask = new Runnable() {
@@ -575,7 +581,15 @@ public class MainActivity extends Activity {
             + "if(v.paused){try{v.play();}catch(e){}return '0';}"
             + "return '1';})()";
 
+    private String siteJs;
+
+    private String siteLib() {
+        if (siteJs == null) siteJs = readAsset("site.js");
+        return siteJs;
+    }
+
     private String fullscreenJs() {
+        if (siteMode) return siteLib() + ";window.__ltv&&window.__ltv.full();";
         return "(function(){var s=document.getElementById('livetv-style');"
                 + "if(!s){s=document.createElement('style');s.id='livetv-style';document.head.appendChild(s);}"
                 + "s.textContent='video{position:fixed!important;top:0!important;left:0!important;"
@@ -601,7 +615,8 @@ public class MainActivity extends Activity {
                 }
             } else {
                 web.evaluateJavascript(fullscreenJs(), null);
-                web.evaluateJavascript(CHECK_JS, new ValueCallback<String>() {
+                web.evaluateJavascript(siteMode ? siteLib() + ";(window.__ltv?window.__ltv.check():'0')" : CHECK_JS,
+                        new ValueCallback<String>() {
                     @Override
                     public void onReceiveValue(String v) {
                         if ("\"1\"".equals(v)) {
@@ -805,10 +820,10 @@ public class MainActivity extends Activity {
     private int menuIdx = M_PAUSE;
     private int adjustMode = 0;          // 0 = 沒有；1 = 調位置；2 = 調大小
     private boolean okLongFired = false;
-    static final int M_LANG = 0, M_PAUSE = 1, M_SEEK = 2, M_MAG = 3, M_MAG_LANG = 4, M_POS = 5, M_SIZE = 6,
-            M_LEFT_CUT = 7, M_EN = 8, M_EN_LANG = 9, M_EN_TRACK = 10, M_EN_POS = 11, M_EN_SIZE = 12,
-            M_BLUE = 13, M_INFO = 14, M_HQ = 15, M_HDMI = 16,
-            M_KEYS = 17, M_INSTALL = 18, M_HOME = 19, M_TVHOME = 20, M_SAVE_DEF = 21, M_RESET = 22, M_CLOSE = 23, M_COUNT = 24;
+    static final int M_LANG = 0, M_PAUSE = 1, M_SEEK = 2, M_SRC = 3, M_MAG = 4, M_MAG_LANG = 5, M_POS = 6, M_SIZE = 7,
+            M_LEFT_CUT = 8, M_EN = 9, M_EN_LANG = 10, M_EN_TRACK = 11, M_EN_POS = 12, M_EN_SIZE = 13,
+            M_BLUE = 14, M_INFO = 15, M_HQ = 16, M_HDMI = 17,
+            M_KEYS = 18, M_INSTALL = 19, M_HOME = 20, M_TVHOME = 21, M_SAVE_DEF = 22, M_RESET = 23, M_CLOSE = 24, M_COUNT = 25;
 
     // ===== V-60：選單 / 說明可以切換英文 =====
     static final String[] MAG_LANGS_EN = {"Traditional Chinese", "Simplified Chinese", "Japanese", "Korean"};
@@ -831,6 +846,7 @@ public class MainActivity extends Activity {
         switch (i) {
             case M_LANG: return "Language: English   \u25C0 \u25B6 中文";
             case M_PAUSE: return userPaused ? "Resume (paused now)" : "Pause";
+            case M_SRC: return "Live source: " + (siteMode ? "SupremeMasterTV website (OK = YouTube)" : "YouTube (OK = website)");
             case M_SEEK: return "Back / forward " + SEEK_SEC + " s   \u25C0 \u25B6 (OK = jump to live)";
             case M_MAG: return "Left big subtitles: " + onOff(magOn);
             case M_MAG_LANG: return "Left column to magnify: " + MAG_LANGS_EN[magLang] + "   \u25C0 \u25B6 change";
@@ -873,6 +889,7 @@ public class MainActivity extends Activity {
         if (helpEn) return menuLabelEn(i);
         switch (i) {
             case M_LANG: return "介面語言：中文　◀ ▶ English";
+            case M_SRC: return "直播來源：" + (siteMode ? "無上師官網（確定 = 改 YouTube）" : "YouTube（確定 = 改官網）");
             case M_PAUSE: return userPaused ? "繼續播放（目前暫停中）" : "暫停播放";
             case M_SEEK: return "後退 / 前進 " + SEEK_SEC + " 秒　◀ ▶（確定 = 回到直播最新畫面）";
             case M_MAG_LANG: return "左邊放大哪一排：" + MAG_LANGS[magLang] + "　◀ ▶ 換";
@@ -1019,12 +1036,14 @@ public class MainActivity extends Activity {
     private Toast seekToast;
 
     private void seekBy(int sec) {
-        if (inBackup || fallback) {
+        if (inBackup || (fallback && !siteMode)) {
             Toast.makeText(this, "目前在播備用影片 / 網頁模式，不能後退或前進", Toast.LENGTH_SHORT).show();
             return;
         }
         lastPlaying = SystemClock.elapsedRealtime();
-        web.evaluateJavascript("seekBy(" + sec + ")", new ValueCallback<String>() {
+        String js = (fallback && siteMode) ? siteLib() + ";(window.__ltv?window.__ltv.seek(" + sec + "):-1)"
+                : "seekBy(" + sec + ")";
+        web.evaluateJavascript(js, new ValueCallback<String>() {
             @Override
             public void onReceiveValue(String v) {
                 int behind;
@@ -1050,12 +1069,14 @@ public class MainActivity extends Activity {
     private TextView pauseView;
 
     private void togglePause() {
-        if (!userPaused && (inBackup || fallback)) {
+        if (!userPaused && (inBackup || (fallback && !siteMode))) {
             Toast.makeText(this, "目前在播備用影片 / 網頁模式，不能暫停", Toast.LENGTH_SHORT).show();
             return;
         }
         userPaused = !userPaused;
-        web.evaluateJavascript("userPause(" + userPaused + ")", null);
+        web.evaluateJavascript((fallback && siteMode)
+                ? siteLib() + ";window.__ltv&&window.__ltv.pause(" + userPaused + ")"
+                : "userPause(" + userPaused + ")", null);
         lastPlaying = SystemClock.elapsedRealtime();
         handler.removeCallbacks(autoResume);
         if (userPaused) {
@@ -1232,6 +1253,15 @@ public class MainActivity extends Activity {
             case M_LANG:
                 toggleUiLang();
                 drawMenu();
+                break;
+            case M_SRC:
+                siteMode = !siteMode;
+                getPreferences(MODE_PRIVATE).edit().putBoolean("srcSite", siteMode).apply();
+                embedFails = 0;
+                siteJs = null;
+                hideMenu();
+                Toast.makeText(this, siteMode ? "直播來源：無上師官網" : "直播來源：YouTube", Toast.LENGTH_SHORT).show();
+                if (!inBackup) loadPlayer();
                 break;
             case M_LEFT_CUT:
                 leftCut = !leftCut;
@@ -1483,7 +1513,8 @@ public class MainActivity extends Activity {
             if (inBackup) {
                 infoView.setText("目前播放：備用影片（直播網路太慢或中斷，每 3 分鐘會再試）\n" + hb);
             } else if (fallback) {
-                infoView.setText("目前播放：YouTube 網頁模式（看不到畫質）\n" + hb);
+                infoView.setText((siteMode ? "目前播放：無上師官網 " + SITE_URL + "（看不到畫質）\n"
+                        : "目前播放：YouTube 網頁模式（看不到畫質）\n") + hb);
             } else {
                 web.evaluateJavascript("qualityInfo()", new ValueCallback<String>() {
                     @Override
@@ -1955,6 +1986,16 @@ public class MainActivity extends Activity {
         @Override
         public void run() {
             if (!inBackup) return;
+            if (siteMode) {   // 官網模式不能偷偷試播：直接回到直播，還是不行會再切備用影片
+                inBackup = false;
+                nowBackup = false;
+                trialLive = false;
+                backup.stop();
+                loadPlayer();
+                startMirrorIfNeeded();
+                refreshMag();
+                return;
+            }
             trialLive = true;
             embedFails = 0;
             fallback = false;
