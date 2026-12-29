@@ -882,7 +882,7 @@ public class MainActivity extends Activity {
         switch (i) {
             case M_LANG: return "Language: English   \u25C0 \u25B6 中文";
             case M_PAUSE: return userPaused ? "Resume (paused now)" : "Pause";
-            case M_URL_SET: return "Set live URL (OK = enter a new address)";
+            case M_URL_SET: return "Set live URL (OK = choose one of two)";
             case M_URL_SHOW: return "Show current URL" + (siteMode ? " (website mode)" : " (YouTube)");
             case M_SEEK: return "Back / forward " + SEEK_SEC + " s   \u25C0 \u25B6 (OK = jump to live)";
             case M_MAG: return "Left big subtitles: " + onOff(magOn);
@@ -917,29 +917,23 @@ public class MainActivity extends Activity {
         }
     }
 
-    /** V-80：用遙控器輸入新的連接網址（電視會跳出螢幕鍵盤） */
+    /** V-81：不用打字，直接從兩個網址選一個 */
     private void askLiveUrl() {
-        final android.widget.EditText ed = new android.widget.EditText(this);
-        ed.setSingleLine(true);
-        ed.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_VARIATION_URI);
-        ed.setText(liveUrl);
-        ed.setSelectAllOnFocus(true);
+        final String[] urls = {DEFAULT_URL, SITE_URL_EXAMPLE};
+        String[] names = helpEn
+                ? new String[]{"1. YouTube live (default, light — works on 512MB TVs)\n" + DEFAULT_URL,
+                "2. SupremeMasterTV website (heavier — Sony recommended)\n" + SITE_URL_EXAMPLE}
+                : new String[]{"1. YouTube 直播（預設，省資源，雜牌電視也能播）\n" + DEFAULT_URL,
+                "2. 無上師官網（比較吃資源，建議 Sony 用）\n" + SITE_URL_EXAMPLE};
+        int cur = liveUrl.equals(SITE_URL_EXAMPLE) ? 1 : (liveUrl.equals(DEFAULT_URL) ? 0 : -1);
         new android.app.AlertDialog.Builder(this)
-                .setTitle(helpEn ? "Set live URL" : "設定連接網址")
-                .setMessage(helpEn
-                        ? "YouTube address = light (works on 512MB TVs). Other website = heavier.\nDefault: " + DEFAULT_URL
-                        : "YouTube 網址：省資源，雜牌電視也能播。\n其他網站（例如 " + SITE_URL_EXAMPLE + "）：比較吃資源，512MB 電視可能播不動。\n預設：" + DEFAULT_URL)
-                .setView(ed)
-                .setPositiveButton(helpEn ? "OK" : "確定", new android.content.DialogInterface.OnClickListener() {
+                .setTitle(helpEn ? "Set live URL (UP/DOWN choose, OK select)" : "設定連接網址（上下選擇，按確定）")
+                .setSingleChoiceItems(names, cur, new android.content.DialogInterface.OnClickListener() {
                     @Override
-                    public void onClick(android.content.DialogInterface d, int w) {
-                        setLiveUrl(ed.getText().toString());
-                    }
-                })
-                .setNeutralButton(helpEn ? "Default" : "恢復預設", new android.content.DialogInterface.OnClickListener() {
-                    @Override
-                    public void onClick(android.content.DialogInterface d, int w) {
-                        setLiveUrl(DEFAULT_URL);
+                    public void onClick(android.content.DialogInterface d, int which) {
+                        d.dismiss();
+                        if (!urls[which].equals(liveUrl)) setLiveUrl(urls[which]);
+                        else Toast.makeText(MainActivity.this, helpEn ? "No change" : "網址沒有改變", Toast.LENGTH_SHORT).show();
                     }
                 })
                 .setNegativeButton(helpEn ? "Cancel" : "取消", null)
@@ -970,7 +964,7 @@ public class MainActivity extends Activity {
         if (helpEn) return menuLabelEn(i);
         switch (i) {
             case M_LANG: return "介面語言：中文　◀ ▶ English";
-            case M_URL_SET: return "設定連接網址（確定 = 輸入新網址）";
+            case M_URL_SET: return "設定連接網址（確定 = 從兩個網址選一個）";
             case M_URL_SHOW: return "顯示目前網址" + (siteMode ? "（網頁模式）" : "（YouTube）");
             case M_PAUSE: return userPaused ? "繼續播放（目前暫停中）" : "暫停播放";
             case M_SEEK: return "後退 / 前進 " + SEEK_SEC + " 秒　◀ ▶（確定 = 回到直播最新畫面）";
